@@ -83,6 +83,14 @@ pub enum RemoteError {
     /// The device was disconnected.
     #[error("{}", t!("remote.device_gone"))]
     DeviceGone,
+    /// A download ended, without an error, before the size the server listed for the file.
+    #[error("{}", t!("remote.incomplete", got = .got, expected = .expected))]
+    Incomplete {
+        /// Bytes that arrived.
+        got: u64,
+        /// The size the server listed.
+        expected: u64,
+    },
     /// The server answered with an error of its own.
     #[error("{}", t!("remote.server", reason = .0))]
     Server(String),

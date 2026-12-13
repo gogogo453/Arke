@@ -1255,6 +1255,18 @@ error.links_not_copied:
   fr: "Les liens vers des dossiers ne sont pas copiés ; l'original a donc été conservé"
   ko: "폴더 링크는 복사되지 않으므로 원본을 남겨 두었습니다"
   th: "ไม่คัดลอกลิงก์ที่ชี้ไปยังโฟลเดอร์ จึงเก็บต้นฉบับไว้"
+error.changed_on_server:
+  en: "Items on the server changed or were added during the move, so they were kept there"
+  zh-TW: 伺服器上的項目在移動期間有變更或新增，所以保留在伺服器上
+  zh-CN: 服务器上的项目在移动期间有更改或新增，所以保留在服务器上
+  de: Elemente auf dem Server wurden während des Verschiebens geändert oder hinzugefügt und daher dort beibehalten
+  es: Algunos elementos del servidor cambiaron o se agregaron durante el traslado, por lo que se conservaron allí
+  pt-BR: Itens no servidor foram alterados ou adicionados durante a movimentação, por isso foram mantidos lá
+  ja: 移動中にサーバー上の項目が変更または追加されたため、サーバーに残しました
+  ru: "Элементы на сервере изменились или были добавлены во время перемещения, поэтому они там сохранены"
+  fr: "Des éléments du serveur ont été modifiés ou ajoutés pendant le déplacement ; ils y ont donc été conservés"
+  ko: "이동하는 동안 서버의 항목이 변경되거나 추가되어 서버에 남겨 두었습니다"
+  th: "รายการบนเซิร์ฟเวอร์ถูกเปลี่ยนหรือเพิ่มระหว่างการย้าย จึงเก็บไว้บนเซิร์ฟเวอร์"
 error.share_list:
   en: "A server's shares can't be changed here"
   zh-TW: 無法在這裡變更伺服器的共用資料夾

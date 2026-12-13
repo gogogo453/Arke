@@ -626,6 +626,40 @@ fn a_moved_folder_with_a_link_in_it_stays() {
     );
 }
 
+/// A folder moved from a server to here: the copy arrives and the original is gone. Only what
+/// was copied is deleted there (`remote_shell::delete_copied`).
+#[test]
+fn a_folder_moved_from_a_server_arrives_and_leaves() {
+    use crate::shell::{Landing, Placed, SettledOp};
+    let (tmp, _tmp) = temp_dir("move-down");
+    let root = tmp.join("root");
+    std::fs::create_dir_all(root.join("dir")).unwrap();
+    std::fs::write(root.join("dir").join("a.txt"), "a").unwrap();
+    let here = tmp.join("here");
+    std::fs::create_dir(&here).unwrap();
+    let (url, remotes) = crate::remote_shell::tests::server(&root, &tmp.join("cache"));
+    let inner = Arc::new(FakeShell::default());
+    let shell =
+        crate::remote_shell::RemoteShell::new(Arc::clone(&inner) as Arc<dyn Shell>, remotes);
+    let source = url.join("dir").to_path();
+    let op = SettledOp {
+        items: vec![Placed {
+            source: source.clone(),
+            folder: here.clone(),
+            landing: Landing::Free,
+        }],
+        ..SettledOp::plain(FileOp::Move {
+            sources: vec![source],
+            dest: here.clone(),
+        })
+    };
+    let (result, _) =
+        shell.file_op_settled(&op, None, &Arc::new(crate::shell::OpProgress::default()));
+    result.unwrap();
+    assert_eq!(std::fs::read(here.join("dir").join("a.txt")).unwrap(), b"a");
+    assert!(!root.join("dir").exists());
+}
+
 /// A program moved cut remote items out of a folder (#529): every pane showing that folder
 /// relists, the way panes do after Arke's own operations on a server (which sends no change
 /// notifications). The folder is a fake local one here; the relist only compares paths.

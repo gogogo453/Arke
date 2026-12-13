@@ -203,6 +203,18 @@ remote.server:
   fr: "Le serveur a signalé une erreur : %{reason}"
   ko: "서버에서 오류가 보고되었습니다: %{reason}"
   th: "เซิร์ฟเวอร์รายงานข้อผิดพลาด: %{reason}"
+remote.incomplete:
+  en: "The download stopped early: %{got} of %{expected} bytes arrived"
+  zh-TW: "下載提前結束：只收到 %{expected} 位元組中的 %{got} 位元組"
+  zh-CN: "下载提前结束：只收到 %{expected} 字节中的 %{got} 字节"
+  de: "Der Download wurde vorzeitig beendet: %{got} von %{expected} Bytes sind angekommen"
+  es: "La descarga terminó antes de tiempo: llegaron %{got} de %{expected} bytes"
+  pt-BR: "O download terminou antes da hora: chegaram %{got} de %{expected} bytes"
+  ja: "ダウンロードが途中で終了しました: %{expected} バイト中 %{got} バイトを受信"
+  ru: "Загрузка прервалась: получено %{got} из %{expected} байт"
+  fr: "Le téléchargement s'est arrêté trop tôt : %{got} octets reçus sur %{expected}"
+  ko: "다운로드가 일찍 끝났습니다: %{expected}바이트 중 %{got}바이트를 받았습니다"
+  th: "การดาวน์โหลดหยุดก่อนเสร็จ: ได้รับ %{got} จาก %{expected} ไบต์"
 remote.cert:
   en: "The server's certificate isn't trusted"
   zh-TW: 伺服器的憑證不受信任

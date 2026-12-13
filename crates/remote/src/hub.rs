@@ -110,6 +110,24 @@ pub fn local_name(name: &str) -> String {
     out
 }
 
+/// A writer that counts what goes through it ([`Remotes::download_checked`]).
+struct Counted<'a> {
+    out: &'a mut dyn std::io::Write,
+    bytes: u64,
+}
+
+impl std::io::Write for Counted<'_> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let n = self.out.write(buf)?;
+        self.bytes += n as u64;
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.out.flush()
+    }
+}
+
 impl Remotes {
     /// Starts the runtime for SSH (two worker threads, idle until used). Touches no network.
     pub fn new(config: RemotesConfig) -> Arc<Self> {
@@ -477,6 +495,39 @@ impl Remotes {
         })
     }
 
+    /// Removes the folder at `url` only if nothing is in it, items the listing leaves out
+    /// ([`Self::list`]) included: `Ok(false)` when it holds anything, which then stays. Over SFTP
+    /// the server refuses to remove a folder that isn't empty, so something put there after the
+    /// look is never removed. WebDAV has no such delete (a `DELETE` takes a collection with
+    /// everything in it), so there it is the look right before.
+    pub fn remove_empty_folder(&self, url: &RemoteUrl) -> RemoteResult<bool> {
+        if url.scheme.is_mtp() {
+            return Err(RemoteError::ReadOnly);
+        }
+        if !self.list_as_given(url)?.is_empty() {
+            return Ok(false);
+        }
+        if url.scheme.is_dav() {
+            self.dav(url).delete(&url.path, true)?;
+            return Ok(true);
+        }
+        let path = url.path.clone();
+        let removed = self.with_sftp(url, |c| {
+            let path = path.clone();
+            async move { c.remove_dir(&path).await }
+        });
+        match removed {
+            Ok(()) => Ok(true),
+            Err(RemoteError::NotFound) => Err(RemoteError::NotFound),
+            // Most servers refuse a folder that isn't empty with a plain failure. If something
+            // arrived since the look, the folder stays: that is `Ok(false)`, not an error.
+            Err(e) => match self.list_as_given(url) {
+                Ok(items) if !items.is_empty() => Ok(false),
+                _ => Err(e),
+            },
+        }
+    }
+
     /// Downloads one file to `dest`. On failure or cancel the partial file is removed. A file
     /// already there is replaced only once the new one is complete: it is written beside it
     /// first.
@@ -484,6 +535,25 @@ impl Remotes {
         &self,
         url: &RemoteUrl,
         dest: &Path,
+        sink: &dyn TransferSink,
+    ) -> RemoteResult<()> {
+        self.download_checked(url, dest, None, false, sink)
+    }
+
+    /// [`Self::download_file`], for a download the original may be deleted after (a move):
+    /// fewer bytes than `expected` (the size the listing gave) is a failure,
+    /// [`RemoteError::Incomplete`], not a shorter file, since a server can end a transfer early
+    /// without an error. More is allowed: a listing can lack sizes (WebDAV's
+    /// `getcontentlength` is optional, then 0), and a file that grew meanwhile is the caller's to
+    /// notice before it deletes. With `durable` the file is on the disk, not only in the cache,
+    /// before it takes its place, so a crash or power cut after the original is gone can't leave
+    /// an empty or partial copy.
+    pub fn download_checked(
+        &self,
+        url: &RemoteUrl,
+        dest: &Path,
+        expected: Option<u64>,
+        durable: bool,
         sink: &dyn TransferSink,
     ) -> RemoteResult<()> {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -502,7 +572,21 @@ impl Remotes {
             }
             Err(e) => return Err(e.into()),
         };
-        let result = self.download_to(url, &mut out, sink);
+        let mut counted = Counted {
+            out: &mut out,
+            bytes: 0,
+        };
+        let mut result = self.download_to(url, &mut counted, sink);
+        let got = counted.bytes;
+        if result.is_ok()
+            && let Some(expected) = expected
+            && got < expected
+        {
+            result = Err(RemoteError::Incomplete { got, expected });
+        }
+        if result.is_ok() && durable {
+            result = out.sync_all().map_err(RemoteError::from);
+        }
         drop(out);
         let written = part.as_deref().unwrap_or(dest);
         let result = result.and_then(|()| match &part {

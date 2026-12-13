@@ -136,11 +136,17 @@ fn upload_tree(
 /// apart can be one name here (`A.txt` and `a.txt`, `a:b` and `a?b`): each item in a folder gets
 /// a name of its own, so none is written over another. Whether nothing was left out, as for
 /// [`upload_tree`].
+///
+/// Each file must arrive at the size listed for it ([`Remotes::download_checked`]). `copied`
+/// records what was copied, for a move to delete that and nothing else ([`delete_copied`]); a move
+/// also has each file flushed to the disk (`durable`) before its original can go.
 fn download_tree(
     remotes: &Remotes,
     url: &RemoteUrl,
     entry: &Entry,
     local: &Path,
+    durable: bool,
+    copied: &mut Copied,
     sink: &Sink<'_>,
 ) -> Result<bool, RemoteError> {
     if sink.cancelled() {
@@ -150,23 +156,96 @@ fn download_tree(
     match entry.kind {
         EntryKind::Dir => {
             std::fs::create_dir_all(local)?;
+            copied.folders.push(url.clone());
             let mut taken = local_names(local);
             for child in remotes.list(url)? {
                 if child.kind == EntryKind::File {
                     sink.add_total(child.size);
                 }
                 let place = own_place(&child, local, &mut taken);
-                whole &= download_tree(remotes, &url.join(&child.name), &child, &place, sink)?;
+                let child_url = url.join(&child.name);
+                whole &= download_tree(remotes, &child_url, &child, &place, durable, copied, sink)?;
             }
         }
         // A folder link on the server is not followed (it may loop).
         EntryKind::Link { is_dir: true } => return Ok(false),
         EntryKind::File | EntryKind::Link { is_dir: false } => {
-            remotes.download_file(url, local, sink)?;
+            remotes.download_checked(url, local, expected_size(entry), durable, sink)?;
+            copied.file(url, entry);
         }
     }
     sink.item_done();
     Ok(whole)
+}
+
+/// The size a download of `entry` must reach: a file's listed size. A link's listed size is the
+/// link's own, not that of the file the download reads through it.
+fn expected_size(entry: &Entry) -> Option<u64> {
+    (entry.kind == EntryKind::File).then_some(entry.size)
+}
+
+/// What a move copied from a server, as it was listed when it was copied: what [`delete_copied`]
+/// may delete there afterwards. Anything else (an item put in one of these folders meanwhile) is
+/// not the move's to delete.
+#[derive(Default)]
+struct Copied {
+    /// Each file with its size and time as listed.
+    files: Vec<(RemoteUrl, u64, Option<SystemTime>)>,
+    /// Folders, each before the ones inside it.
+    folders: Vec<RemoteUrl>,
+}
+
+impl Copied {
+    fn file(&mut self, url: &RemoteUrl, entry: &Entry) {
+        self.files.push((url.clone(), entry.size, entry.modified));
+    }
+}
+
+/// Deletes on the server what a move copied from it ([`Copied`]) and nothing else, instead of the
+/// folder with whatever it holds by now: a file only while it still has the size and time it was
+/// copied with, then each folder (innermost first) only once it is empty
+/// ([`Remotes::remove_empty_folder`]). Whether everything went; what stays was changed or added
+/// on the server while the move ran, and is kept rather than lost.
+fn delete_copied(remotes: &Remotes, copied: &Copied, sink: &Sink<'_>) -> Result<bool, RemoteError> {
+    let mut all = true;
+    for (url, size, modified) in &copied.files {
+        // A cancel keeps the originals not deleted yet: their copies are complete, so nothing
+        // is lost either way.
+        if sink.cancelled() {
+            return Err(RemoteError::Cancelled);
+        }
+        match remotes.stat(url) {
+            Ok(now) if unchanged(&now, *size, *modified) => remotes.delete(url, sink)?,
+            // Gone already (someone else moved or deleted it): nothing to do.
+            Err(RemoteError::NotFound) => {}
+            Ok(_) => {
+                log::info!("{url} changed during the move; the original stays");
+                all = false;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    for folder in copied.folders.iter().rev() {
+        match remotes.remove_empty_folder(folder) {
+            Ok(true) | Err(RemoteError::NotFound) => {}
+            Ok(false) => {
+                log::info!("{folder} holds items the move didn't copy; it stays");
+                all = false;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(all)
+}
+
+/// Whether `now` is still the file that was copied: a file of the same size and the same
+/// modification time. Without a time in both listings (WebDAV's `getlastmodified` is optional,
+/// and its size may be missing too, then 0), a change can't be told apart, so the original counts
+/// as changed and stays.
+fn unchanged(now: &Entry, size: u64, modified: Option<SystemTime>) -> bool {
+    now.kind != EntryKind::Dir
+        && now.size == size
+        && matches!((now.modified, modified), (Some(a), Some(b)) if a == b)
 }
 
 /// Where the server's `entry` goes in the local folder `dir`: under a Windows name that isn't in
@@ -196,6 +275,7 @@ fn copy_between(
     entry: &Entry,
     to: &RemoteUrl,
     stage: &Path,
+    copied: &mut Copied,
     sink: &Sink<'_>,
 ) -> Result<bool, RemoteError> {
     if sink.cancelled() {
@@ -203,6 +283,7 @@ fn copy_between(
     }
     match entry.kind {
         EntryKind::Dir => {
+            copied.folders.push(from.clone());
             match remotes.mkdir(to) {
                 Ok(()) | Err(RemoteError::Exists) => {}
                 Err(e) => return Err(e),
@@ -213,7 +294,7 @@ fn copy_between(
                     sink.add_total(child.size);
                 }
                 let (from, to) = (from.join(&child.name), to.join(&child.name));
-                whole &= copy_between(remotes, &from, &child, &to, stage, sink)?;
+                whole &= copy_between(remotes, &from, &child, &to, stage, copied, sink)?;
             }
             sink.item_done();
             Ok(whole)
@@ -222,9 +303,11 @@ fn copy_between(
         EntryKind::Link { is_dir: true } => Ok(false),
         EntryKind::File | EntryKind::Link { is_dir: false } => {
             let local = stage.join("file");
-            remotes.download_file(from, &local, sink)?;
+            // Not flushed: the staged file is only the way to the other server.
+            remotes.download_checked(from, &local, expected_size(entry), false, sink)?;
             let whole = upload_tree(remotes, &local, to, sink)?;
             std::fs::remove_file(&local)?;
+            copied.file(from, entry);
             Ok(whole)
         }
     }
@@ -282,6 +365,16 @@ fn kept_for_links(source: &Path) -> ItemFailure {
         source.to_path_buf(),
         FailReason::Other,
         t!("error.links_not_copied").into_owned(),
+    )
+}
+
+/// A moved item some of whose originals stay on the server: they changed, or items were added
+/// beside them, while the move ran ([`delete_copied`]).
+fn changed_on_server(source: &Path) -> ItemFailure {
+    ItemFailure::new(
+        source.to_path_buf(),
+        FailReason::Other,
+        t!("error.changed_on_server").into_owned(),
     )
 }
 
@@ -700,7 +793,15 @@ pub(crate) fn stage_local_copies(
             d
         };
         let local = own_place(&entry, &dir, &mut taken);
-        download_tree(remotes, &url, &entry, &local, &sink)?;
+        download_tree(
+            remotes,
+            &url,
+            &entry,
+            &local,
+            false,
+            &mut Copied::default(),
+            &sink,
+        )?;
         if progress.bytes.load(Ordering::Relaxed) > max {
             return Err(RemoteError::TooLarge);
         }
@@ -1227,22 +1328,36 @@ impl RemoteShell {
                     // through a local staging folder.
                     let stage = stage_dir(remotes)?;
                     let cleanup = StageGuard(Some(stage.clone()));
+                    let mut copied = Copied::default();
                     let result = put_remote(remotes, &url, replace, |to| {
-                        copy_between(remotes, &from, &entry, to, &stage, &sink)
+                        copy_between(remotes, &from, &entry, to, &stage, &mut copied, &sink)
                     });
                     drop(cleanup);
                     let whole = result?;
                     if is_move && whole {
-                        remotes.delete(&from, &sink)?;
+                        if !delete_copied(remotes, &copied, &sink)? {
+                            failed.push(changed_on_server(&item.source));
+                        }
                     } else if is_move {
                         failed.push(kept_for_links(&item.source));
                     }
                 }
                 (Some(from), None, Some(entry)) => {
                     // A file here is replaced once the new one is complete (`download_file`).
-                    let whole = download_tree(remotes, &from, &entry, &target, &sink)?;
+                    let mut copied = Copied::default();
+                    let whole = download_tree(
+                        remotes,
+                        &from,
+                        &entry,
+                        &target,
+                        is_move,
+                        &mut copied,
+                        &sink,
+                    )?;
                     if is_move && whole {
-                        remotes.delete(&from, &sink)?;
+                        if !delete_copied(remotes, &copied, &sink)? {
+                            failed.push(changed_on_server(&item.source));
+                        }
                     } else if is_move {
                         failed.push(kept_for_links(&item.source));
                     }
@@ -2125,6 +2240,72 @@ pub(crate) mod tests {
         (url, remotes)
     }
 
+    /// A file counts as unchanged only with the same size and the same time in both listings:
+    /// without a time (a WebDAV server that leaves `getlastmodified` out) the original stays.
+    #[test]
+    fn only_a_file_known_to_be_the_same_is_deleted() {
+        let at = |secs| Some(std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs));
+        let entry = |size, modified, kind| Entry::new("a.txt", kind, size, modified, 0);
+        let file = EntryKind::File;
+        assert!(unchanged(&entry(4, at(10), file), 4, at(10)));
+        assert!(!unchanged(&entry(5, at(10), file), 4, at(10)), "size");
+        assert!(!unchanged(&entry(4, at(11), file), 4, at(10)), "time");
+        assert!(!unchanged(&entry(4, None, file), 4, at(10)), "no time now");
+        assert!(!unchanged(&entry(4, at(10), file), 4, None), "no time then");
+        assert!(!unchanged(&entry(0, None, file), 0, None), "nothing known");
+        assert!(
+            !unchanged(&entry(4, at(10), EntryKind::Dir), 4, at(10)),
+            "a folder now"
+        );
+    }
+
+    /// After a move's copies, only what was copied is deleted on the server (M2/M3 of the
+    /// security audit): a file that changed since, and an item added to a folder meanwhile, stay,
+    /// and with them the folders that hold them; the rest goes.
+    #[test]
+    fn a_move_deletes_only_what_it_copied() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("root");
+        let dir = root.join("dir");
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("same.txt"), b"same").unwrap();
+        std::fs::write(dir.join("edited.txt"), b"before").unwrap();
+        std::fs::write(dir.join("sub").join("x.txt"), b"x").unwrap();
+        let (url, remotes) = server(&root, &tmp.path().join("cache"));
+        let from = url.join("dir");
+        let entry = remotes.stat(&from).unwrap();
+        let progress = OpProgress::default();
+        let sink = Sink(&progress);
+        let mut copied = Copied::default();
+        let local = tmp.path().join("here");
+        assert!(download_tree(&remotes, &from, &entry, &local, true, &mut copied, &sink).unwrap());
+        assert_eq!(names(&local), ["edited.txt", "same.txt", "sub"]);
+
+        // While the move ran: one file rewritten, one added.
+        std::fs::write(dir.join("edited.txt"), b"after, longer").unwrap();
+        std::fs::write(dir.join("sub").join("new.txt"), b"new").unwrap();
+
+        assert!(!delete_copied(&remotes, &copied, &sink).unwrap());
+        assert!(!dir.join("same.txt").exists());
+        assert!(!dir.join("sub").join("x.txt").exists());
+        assert_eq!(
+            std::fs::read(dir.join("edited.txt")).unwrap(),
+            b"after, longer"
+        );
+        assert_eq!(
+            std::fs::read(dir.join("sub").join("new.txt")).unwrap(),
+            b"new"
+        );
+
+        // Nothing changed: everything copied goes, folders included.
+        let mut copied = Copied::default();
+        let again = tmp.path().join("again");
+        let entry = remotes.stat(&from).unwrap();
+        assert!(download_tree(&remotes, &from, &entry, &again, true, &mut copied, &sink).unwrap());
+        assert!(delete_copied(&remotes, &copied, &sink).unwrap());
+        assert!(!dir.exists());
+    }
+
     fn names(dir: &Path) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(dir)
             .unwrap()
@@ -2161,7 +2342,9 @@ pub(crate) mod tests {
         let entry = remotes.stat(&url).unwrap();
         let local = tmp.path().join("Dir");
         let progress = OpProgress::default();
-        assert!(download_tree(&remotes, &url, &entry, &local, &Sink(&progress)).unwrap());
+        let mut copied = Copied::default();
+        let sink = Sink(&progress);
+        assert!(download_tree(&remotes, &url, &entry, &local, false, &mut copied, &sink).unwrap());
         let mut bodies: Vec<Vec<u8>> = names(&local)
             .iter()
             .map(|n| std::fs::read(local.join(n)).unwrap())

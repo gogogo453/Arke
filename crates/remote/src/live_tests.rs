@@ -323,3 +323,99 @@ fn a_download_sent_to_another_server_waits_to_be_allowed_over_winhttp() {
         "the sign-in went to the other server"
     );
 }
+
+/// The test SFTP server on `root`, signed in to.
+fn signed_in(root: &Path, cache: &Path, seed: u8) -> (RemoteUrl, Arc<Remotes>) {
+    let port = serve(root.to_path_buf(), seed);
+    let hub = remotes(cache);
+    let url = RemoteUrl::from_path(Path::new(&format!("sftp://{USER}@127.0.0.1:{port}/"))).unwrap();
+    match hub.list(&url) {
+        Err(RemoteError::HostKeyUnknown(key)) => hub.trust(&key).unwrap(),
+        other => panic!("expected an unknown host key, got {other:?}"),
+    }
+    hub.sign_in(&url, Some(PASSWORD.into()), false).unwrap();
+    (url, hub)
+}
+
+/// A download that ends short of the size the listing gave fails instead of leaving a shorter
+/// file (a move then keeps the original), and a file it was to replace stays as it was. One that
+/// arrives whole, flushed or not, is in place.
+#[test]
+fn a_download_short_of_its_listed_size_fails() {
+    let (root, _root) = temp_dir("short-root");
+    let (cache, _cache) = temp_dir("short-cache");
+    std::fs::write(root.join("a.bin"), b"twelve bytes").unwrap();
+    let (url, hub) = signed_in(&root, &cache, 11);
+    let file = url.join("a.bin");
+
+    let fresh = cache.join("fresh.bin");
+    let got = hub.download_checked(&file, &fresh, Some(20), true, &NoProgress);
+    assert!(
+        matches!(
+            got,
+            Err(RemoteError::Incomplete {
+                got: 12,
+                expected: 20
+            })
+        ),
+        "{got:?}"
+    );
+    assert!(!fresh.exists(), "no partial file is left");
+
+    let old = cache.join("old.bin");
+    std::fs::write(&old, b"keep me").unwrap();
+    assert!(matches!(
+        hub.download_checked(&file, &old, Some(20), true, &NoProgress),
+        Err(RemoteError::Incomplete { .. })
+    ));
+    assert_eq!(std::fs::read(&old).unwrap(), b"keep me");
+
+    // Whole: in place, flushed or not. A listing without a size (0) asks nothing.
+    hub.download_checked(&file, &old, Some(12), true, &NoProgress)
+        .unwrap();
+    assert_eq!(std::fs::read(&old).unwrap(), b"twelve bytes");
+    hub.download_checked(&file, &fresh, Some(0), false, &NoProgress)
+        .unwrap();
+    assert_eq!(std::fs::read(&fresh).unwrap(), b"twelve bytes");
+}
+
+/// A folder is removed only while nothing is in it, an item the listing leaves out included.
+#[test]
+fn only_an_empty_folder_is_removed_over_sftp() {
+    let (root, _root) = temp_dir("rmdir-root");
+    let (cache, _cache) = temp_dir("rmdir-cache");
+    std::fs::create_dir(root.join("full")).unwrap();
+    std::fs::write(root.join("full").join("new.txt"), b"added").unwrap();
+    std::fs::create_dir(root.join("empty")).unwrap();
+    let (url, hub) = signed_in(&root, &cache, 12);
+    assert!(!hub.remove_empty_folder(&url.join("full")).unwrap());
+    assert!(root.join("full").join("new.txt").is_file());
+    assert!(hub.remove_empty_folder(&url.join("empty")).unwrap());
+    assert!(!root.join("empty").exists());
+}
+
+/// [`only_an_empty_folder_is_removed_over_sftp`] over WebDAV, whose `DELETE` would take a
+/// collection with everything in it.
+#[cfg(windows)]
+#[test]
+fn only_an_empty_folder_is_removed_over_webdav() {
+    let (root, _root) = temp_dir("dav-rmdir-root");
+    let (cache, _cache) = temp_dir("dav-rmdir-cache");
+    std::fs::create_dir(root.join("full")).unwrap();
+    std::fs::write(root.join("full").join("new.txt"), b"added").unwrap();
+    std::fs::create_dir(root.join("empty")).unwrap();
+    let port = crate::testing_dav::serve_dav(root.clone());
+    let hub = Remotes::new(RemotesConfig {
+        known_hosts: None,
+        cache_dir: cache,
+        secrets: Arc::new(crate::creds::NoSecrets),
+        transport: Arc::new(crate::http::WinHttp::new().unwrap()),
+        portable: Arc::new(crate::mtp::NoDevices),
+    });
+    let url = RemoteUrl::from_path(Path::new(&format!("http://{USER}@127.0.0.1:{port}/"))).unwrap();
+    hub.sign_in(&url, Some(PASSWORD.into()), false).unwrap();
+    assert!(!hub.remove_empty_folder(&url.join("full")).unwrap());
+    assert!(root.join("full").join("new.txt").is_file());
+    assert!(hub.remove_empty_folder(&url.join("empty")).unwrap());
+    assert!(!root.join("empty").exists());
+}
