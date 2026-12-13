@@ -501,7 +501,7 @@ impl Sidebar {
             props: SidebarProps::default(),
             view_watch: None,
             _stores_watch: crate::redraw::follow(
-                Stores::SETTINGS | Stores::SHELF | Stores::WORKSPACES | Stores::UPDATE,
+                Stores::SETTINGS | Stores::SHELF | Stores::WORKSPACES,
                 cx,
             ),
             tree: Tree::default(),
@@ -1002,13 +1002,13 @@ impl Sidebar {
     }
 
     /// The sidebar's bottom row, Settings.
-    pub(super) fn render_sidebar_footer(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_sidebar_footer(&self) -> AnyElement {
         div()
             .relative()
             .flex_none()
             .flex()
             .flex_col()
-            .child(self.render_settings_button(cx))
+            .child(self.render_settings_button())
             .into_any_element()
     }
 
@@ -1030,7 +1030,7 @@ impl Sidebar {
                     .flatten(),
             )
             .child(self.render_places_and_tabs(cx))
-            .child(self.render_sidebar_footer(cx));
+            .child(self.render_sidebar_footer());
         self.expand_cue.slide(
             body,
             window,

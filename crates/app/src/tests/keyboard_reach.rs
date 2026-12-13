@@ -637,11 +637,6 @@ const SURFACES: &[Surface] = &[
 /// What makes a surface without being one the window opens by itself.
 const NOT_SURFACES: &[(&str, &str)] = &[
     (
-        "dialog-role:workspace/update_page.rs",
-        "the update notice in the window's corner: it never takes the keyboard, and Settings › \
-         Updates does what it offers",
-    ),
-    (
         "dialog-role:workspace/whats_new_page.rs",
         "the notice in the window's corner after an update without highlights: it never takes \
          the keyboard, and Settings › About › What's new opens the same notes",

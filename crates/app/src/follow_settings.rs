@@ -1,6 +1,6 @@
 //! What the app keeps in step from its start: settings that reach outside Arke's windows
 //! (startup and Start menu shortcuts, taskbar pins, the jump list, File Explorer's takeover,
-//! Win+E, the update route, the language), drives coming and going, folders renamed outside
+//! Win+E, the language), drives coming and going, folders renamed outside
 //! Arke, and file type names.
 
 use std::sync::Arc;
@@ -10,10 +10,7 @@ use gpui::App;
 
 use crate::explorer::Services;
 use crate::open_request::{answer_taken_over, note_open_by, open_fresh};
-use crate::{
-    explorer, media, paths, platform, remote_shell, settings, theme, update, update_route,
-    workspace,
-};
+use crate::{explorer, media, paths, platform, remote_shell, settings, theme, workspace};
 
 /// Drives removed, locked or dismounted from outside Arke: watchers on them were already closed
 /// on the notification thread (`platform/src/windows/devnotify.rs`); here every window moves its tabs off the drive.
@@ -97,7 +94,7 @@ pub(crate) fn follow_start_menu_setting(
     cx: &mut App,
 ) {
     // The installer made its own shortcut and removes it with Arke; the setting is hidden then.
-    if update::installed_by_setup() {
+    if crate::install_info::installed_by_setup() {
         return;
     }
     // Portable mode writes nothing to the system (#345).
@@ -369,18 +366,6 @@ pub(crate) fn follow_jump_list(store: &gpui::Entity<settings::SettingsStore>, cx
 
 /// "Language" setting: switch when loaded or changed and redraw all windows (input placeholders
 /// update in new tabs only).
-/// Updates go through the download route in Settings (`update_route.rs`).
-pub(crate) fn follow_update_route(store: &gpui::Entity<settings::SettingsStore>, cx: &mut App) {
-    let apply = |store: &settings::SettingsStore| {
-        if store.loaded {
-            update_route::set(&store.settings.update_route);
-        }
-    };
-    apply(store.read(cx));
-    cx.observe(store, move |store, cx| apply(store.read(cx)))
-        .detach();
-}
-
 pub(crate) fn follow_language_setting(store: &gpui::Entity<settings::SettingsStore>, cx: &mut App) {
     let mut applied: Option<settings::Language> = None;
     cx.observe(store, move |store, cx| {

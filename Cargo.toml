@@ -125,10 +125,10 @@ rust-i18n = "4"
 # Settings file (%APPDATA%\Arke\settings.json)
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# Release tooling and update verification
+# Release tooling and file hashes
 sha2 = "0.11"
-# Update signatures (#249): Arke verifies, the release tooling signs.
-minisign-verify = "0.2.5"
+# Release signatures (#249): the release tooling signs. Arke itself no longer verifies or
+# installs updates (CLAUDE.md, SECURITY_AUDIT.md M1).
 minisign = { version = "0.7.9", default-features = false }
 # The release tooling reads the signing key's bytes itself (xtask `signing_key`).
 base64 = "0.22"

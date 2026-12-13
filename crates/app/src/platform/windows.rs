@@ -40,17 +40,16 @@ use windows::core::{GUID, Interface, PCWSTR};
 // The Windows code that needs nothing of the app lives in the arke-platform crate; the rest of
 // the app reaches it through here.
 pub(crate) use arke_platform::windows::{
-    animations_enabled, background_work_ok, connection_metered, dos_device, double_click_time,
-    file_in_use, fixed_drive_roots, is_network_path, listed_drives, lower_io_priority,
-    mouse_hover_time, move_cursor_to, network_drive_roots, os_str_to_wide, os_string_from_wide,
-    raw_command_line, read_reg_dword, read_reg_string, reg_subkeys, run_elevated, set_dark_frame,
-    shutting_down, snap_to_default_button, supports_mica, system_accent, system_display_locale,
-    text_locale, ui_locale, user_locale_name, webdav_transport, windows_front_to_back,
-    windows_version,
+    animations_enabled, background_work_ok, dos_device, double_click_time, file_in_use,
+    fixed_drive_roots, is_network_path, listed_drives, lower_io_priority, mouse_hover_time,
+    move_cursor_to, network_drive_roots, os_str_to_wide, os_string_from_wide, raw_command_line,
+    read_reg_dword, read_reg_string, reg_subkeys, run_elevated, set_dark_frame,
+    snap_to_default_button, supports_mica, system_accent, system_display_locale, text_locale,
+    ui_locale, user_locale_name, webdav_transport, windows_front_to_back, windows_version,
 };
 pub(crate) use arke_platform::windows::{
     app_id, bitlocker, cloud, devnotify, dragimage, e_hook, eject, elevation, external_pipe,
-    fast_copy, fast_recycle, fileops, folder_visit, hotkey, http, icons, jumplist, long_path, menu,
+    fast_copy, fast_recycle, fileops, folder_visit, hotkey, icons, jumplist, long_path, menu,
     menu_parts, net, open_together, open_with, openinfolder, optical, packaged, pdf, picker,
     process, program_drop, quick_access, recycle, redirection_guard, registry, shell_drop,
     shell_new, shell_notify, takeover, taskbar_progress, text, to_explorer, tray, viewsite,
@@ -227,7 +226,7 @@ fn taskbar_identity() -> (&'static str, &'static Path) {
     let (id, exe) = IDENTITY.get_or_init(|| {
         let exe = std::env::current_exe().unwrap_or_default();
         (
-            app_id::for_exe(&exe, crate::update::installed_by_setup()),
+            app_id::for_exe(&exe, crate::install_info::installed_by_setup()),
             exe,
         )
     });
@@ -269,7 +268,7 @@ fn only_process_flags(args: &str) -> bool {
         .peekable();
     let mut any = false;
     while let Some(word) = words.next() {
-        if word == crate::update::AFTER_UPDATE_ARG {
+        if word == crate::cli::AFTER_UPDATE_ARG {
             // The old process's pid.
             words.next_if(|pid| pid.parse::<u32>().is_ok());
         } else if word != "--background"

@@ -217,11 +217,6 @@ pub(crate) fn set_background_priority(background: bool) {
     arke_platform::linux::system::set_process_background(background);
 }
 
-/// This thread at background priority: idle I/O class and the nicest CPU value.
-pub(crate) fn set_thread_background_priority() -> std::io::Result<()> {
-    arke_platform::linux::system::set_thread_background_priority()
-}
-
 /// Whether background work may run now: memory isn't short, the system isn't saving energy.
 pub(crate) fn background_work_ok() -> bool {
     arke_platform::linux::system::background_work_ok()
@@ -230,16 +225,6 @@ pub(crate) fn background_work_ok() -> bool {
 /// This process's memory use, as `/proc/self/status` tells it.
 pub(crate) fn memory_use() -> Option<(u64, u64, u64, u64)> {
     arke_platform::linux::system::memory_use()
-}
-
-/// Whether NetworkManager says the connection is metered.
-pub(crate) fn connection_metered() -> bool {
-    arke_platform::linux::system::connection_metered()
-}
-
-/// Whether logind has announced a shutdown or restart.
-pub(crate) fn shutting_down() -> bool {
-    arke_platform::linux::system::shutting_down()
 }
 
 /// Calls `handler` when a fatal signal is about to end the process, with the signal, the address
@@ -275,7 +260,7 @@ pub(crate) fn system_accent() -> Option<u32> {
 pub(crate) use super::instance::{
     Listener, apply_activation_token, ask, listen, quit_resident_of, resident_exists, send, serve,
 };
-pub(crate) use arke_platform::linux::instance::{process_exe, process_running, wait_for_process};
+pub(crate) use arke_platform::linux::instance::{process_exe, process_running};
 
 // What the desktop calls a file type, its icon, and whether a thumbnailer makes its pictures.
 pub(crate) use super::icons::{

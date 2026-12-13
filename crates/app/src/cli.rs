@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use crate::bench::BenchMode;
 use crate::instance::{NEW_WINDOW_ARG, Page};
-use crate::{platform, text_input, update};
+use crate::{platform, text_input};
 
 /// What `--bench` asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +48,11 @@ pub(crate) struct Args {
 
 /// `arke --version`: prints the version (and commit) and exits, starting nothing else. What the
 /// packaging tests run to see that the program starts on a system.
+/// What the removed updater started a new version with, followed by the old process's pid (0 from
+/// the installer). Still accepted, and ignored, so an installer run with `/LAUNCH` or an old
+/// taskbar pin doesn't take it for a folder.
+pub(crate) const AFTER_UPDATE_ARG: &str = "--after-update";
+
 pub(crate) const VERSION_ARG: &str = "--version";
 
 /// What [`VERSION_ARG`] does: `arke 0.12.2 (1a2b3c4d)`.
@@ -133,24 +138,18 @@ fn parse_args_from(mut it: impl Iterator<Item = std::ffi::OsString>) -> Args {
             // nothing to do.
             Some(platform::sys::RELAUNCHED_ARG) => {}
             Some(platform::sys::FROM_SETUP_ARG) => args.from_setup = true,
-            // Just updated: the old process's pid follows (already waited for at the start of
-            // app_main); 0 from the installer, which started this copy.
-            Some(update::AFTER_UPDATE_ARG) => {
+            // Left over from the removed updater (`CLAUDE.md`): a pid follows; 0 from an
+            // installer run with `/LAUNCH`, which started this copy. Nothing else to do.
+            Some(AFTER_UPDATE_ARG) => {
                 if it.next().is_some_and(|pid| pid == "0") {
                     args.from_setup = true;
                 }
-                update::mark_just_updated();
             }
             Some(flag) if platform::takeover::is_server_start_arg(flag) => args.embedding = true,
             // An empty argument (`arke.exe ""`, a shortcut with an empty %1) names no folder.
             _ if arg.is_empty() => {}
             _ => args.path = Some(path_arg(&arg)),
         }
-    }
-    // Updated in the background with no window open: the next window opens where the settings
-    // say, as after any background start; there were no tabs to bring back.
-    if args.background {
-        update::start_handled();
     }
     args
 }

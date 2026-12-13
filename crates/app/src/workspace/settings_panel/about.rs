@@ -1,16 +1,15 @@
-//! Settings › About and updates: the version, the settings file, updates, What's New, the setup
-//! guide, reporting a problem, and removing Arke. The page's own state is the update route's box,
+//! Settings › About: the version, the settings file, a note that there are no automatic updates,
+//! What's New, the setup guide, reporting a problem, and removing Arke. The page's own state is
 //! the report's scrolling and the removal's confirmation.
 
 use std::borrow::Cow;
 
-use gpui::{AnyElement, ClickEvent, Context, Entity, Focusable as _, Window, div, prelude::*};
+use gpui::{AnyElement, ClickEvent, Context, div, prelude::*};
 use rust_i18n::t;
 
-use super::rows::{card, icon_col, set, sub_row_with, switch, text_button};
+use super::rows::{card, icon_col, sub_row_with, switch, text_button};
 use super::{Page, SettingsEvent, SettingsPanel};
 use crate::assets::Icon;
-use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 
 /// What Arke is, under its name: a file explorer for Windows, or for Linux.
@@ -41,39 +40,17 @@ pub(super) fn settings_file(_: &Page<'_>, cx: &mut Context<SettingsPanel>) -> An
     )
 }
 
-pub(super) fn update(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
-    super::super::update_page::update_card(
-        p.s,
-        p.panel.expanded.contains("update"),
-        p.panel.shell.as_ref(),
-        p.ui,
-        cx,
-    )
-}
-
-/// The download route, a row of the "Network and file locations" group (it was inside the update
-/// card). Hidden while a package manager owns the exe, as the rest of the update card is.
-pub(super) fn update_route(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
-    let page = p.panel;
-    let focused = page.route_input.focus_handle(cx).is_focused(p.window);
-    // With an icon like the other rows of the group (the update card's own copy has none).
+/// Updates: none. This fork removed the auto-update and silent-install mechanism (`CLAUDE.md`);
+/// the card only says so, above What's new.
+pub(super) fn update(_: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     div()
-        .min_h(super::rows::card_min_h())
-        .px(theme::s_16())
-        .py(theme::s_12())
-        .flex()
-        .items_center()
-        .gap(theme::s_16())
-        .child(super::rows::row_icon(Icon::Globe, theme::text_muted()))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .child(super::super::update_page::route_row(
-                    &p.s.update_route,
-                    (&page.route_input, focused),
-                )),
-        )
+        .debug_selector(|| "update".to_owned())
+        .child(card(
+            Icon::Update,
+            t!("update.title"),
+            Some(t!("update.removed")),
+            div().into_any_element(),
+        ))
         .into_any_element()
 }
 
@@ -203,7 +180,7 @@ fn about_star() -> AnyElement {
         .child(text_button(
             "about-star",
             t!("settings.star_on_github"),
-            |_, _, cx| super::super::update_page::open_url(crate::build_info::SOURCE_URL, cx),
+            |_, _, cx| super::super::links::open_url(crate::build_info::SOURCE_URL, cx),
         ))
         .into_any_element()
 }
@@ -223,7 +200,7 @@ fn about_legal() -> AnyElement {
             crate::components::Link::new("about-source", t!("settings.source_code").into_owned())
                 .key_stop()
                 .on_click(|_, _, cx| {
-                    super::super::update_page::open_url(crate::build_info::SOURCE_URL, cx);
+                    super::super::links::open_url(crate::build_info::SOURCE_URL, cx);
                 }),
         )
         .child(
@@ -254,26 +231,4 @@ fn open_licenses() {
             Err(err) => log::warn!("writing {}: {err}", path.display()),
         }
     });
-}
-
-impl SettingsPanel {
-    /// Background image path input: Enter applies (empty means no image), Esc cancels.
-    /// The download route is saved as typed; Settings says under it when it can't be used.
-    pub(super) fn on_route_input(
-        &mut self,
-        input: &Entity<TextInput>,
-        event: &InputEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let text = input.read(cx).committed_text().trim().to_owned();
-        set(cx, |s| {
-            if s.update_route != text {
-                s.update_route = text;
-            }
-        });
-        if matches!(event, InputEvent::Confirm | InputEvent::Cancel) {
-            window.focus(&self.focus, cx);
-        }
-    }
 }

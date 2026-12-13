@@ -36,7 +36,7 @@ use std::time::Duration;
 
 use rust_i18n::t;
 
-use crate::update::PackageManager;
+use crate::install_info::PackageManager;
 
 /// `arke.exe --uninstall ...`
 pub(crate) const ARG: &str = "--uninstall";
@@ -140,8 +140,8 @@ impl Machine {
             },
             appdata,
             local_appdata: env("LOCALAPPDATA"),
-            manager: crate::update::package_manager(),
-            setup: crate::update::installed_by_setup(),
+            manager: crate::install_info::package_manager(),
+            setup: crate::install_info::installed_by_setup(),
             service: service && !sandbox,
             sandbox,
             exe,
@@ -784,12 +784,12 @@ pub(crate) fn start_from_app(keep_settings: bool) -> std::io::Result<()> {
         return Err(std::io::Error::other("tests never remove Arke"));
     }
     let exe = std::env::current_exe()?;
-    if crate::update::installed_by_setup()
+    if crate::install_info::installed_by_setup()
         && let Some(dir) = exe.parent()
     {
         // The installer's uninstaller: it runs `--uninstall --quiet` for Arke's own changes, then
         // removes the files and the entry in Settings > Apps. The user already confirmed here.
-        return std::process::Command::new(dir.join(crate::update::SETUP_UNINSTALLER))
+        return std::process::Command::new(dir.join(crate::install_info::SETUP_UNINSTALLER))
             .arg("/SILENT")
             .arg(if keep_settings {
                 "/KEEPSETTINGS"
@@ -999,7 +999,7 @@ mod tests {
         let root = Path::new(r"C:\Users\me\AppData");
         let mut m = machine(root);
         m.exe = PathBuf::from(r"C:\Users\me\scoop\apps\arke\current\arke.exe");
-        m.manager = crate::update::package_manager_for(&m.exe, &[]);
+        m.manager = crate::install_info::package_manager_for(&m.exe, &[]);
         let steps = plan(&m, true);
         assert!(
             !steps.contains(&Step::RemoveService),
@@ -1024,13 +1024,13 @@ mod tests {
         let winget = PathBuf::from(
             r"C:\Users\me\AppData\Local\Microsoft\WinGet\Packages\Koimsurai.Arke_x\arke.exe",
         );
-        m.manager = crate::update::package_manager_for(&winget, &[]);
+        m.manager = crate::install_info::package_manager_for(&winget, &[]);
         assert_eq!(
             plan(&m, false).last(),
             Some(&Step::KeepExe(PackageManager::Winget))
         );
         m.exe = PathBuf::from(r"D:\Apps\Arke\arke.exe");
-        m.manager = crate::update::package_manager_for(&m.exe, &[]);
+        m.manager = crate::install_info::package_manager_for(&m.exe, &[]);
         assert_eq!(
             plan(&m, false).last(),
             Some(&Step::DeleteExe(m.exe.clone()))

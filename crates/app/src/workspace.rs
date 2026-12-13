@@ -35,6 +35,7 @@ mod events;
 mod follow_rename;
 mod grain;
 mod home_page;
+pub(crate) mod links;
 mod look;
 pub(crate) mod menuprefs;
 mod nav;
@@ -67,7 +68,6 @@ mod tooltips;
 // The uninstaller is Windows-only (`crate::uninstall`).
 #[cfg(windows)]
 mod uninstall_page;
-pub(crate) mod update_page;
 mod welcome;
 pub(crate) mod whats_new_page;
 pub(crate) use follow_rename::follow_rename_everywhere;
@@ -631,11 +631,7 @@ impl Workspace {
             cx.notify();
         });
         let redraw = crate::redraw::follow(
-            Stores::SHELF
-                | Stores::WORKSPACES
-                | Stores::PREFS
-                | Stores::UPDATE
-                | Stores::ADMIN_PROGRAMS,
+            Stores::SHELF | Stores::WORKSPACES | Stores::PREFS | Stores::ADMIN_PROGRAMS,
             cx,
         );
         // Remember window position and size once moving or resizing settles.

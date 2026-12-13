@@ -123,14 +123,10 @@ pub(crate) use super::port::sys::windows_version;
 pub(crate) use super::port::sys::{
     background_work_ok, clock, lower_io_priority, open_in_explorer, run_elevated,
 };
-#[cfg(not(windows))]
-pub(crate) use super::port::sys::{connection_metered, shutting_down};
 #[cfg(windows)]
 pub(crate) use super::windows::{
     background_work_ok, clock, lower_io_priority, open_in_explorer, run_elevated, windows_version,
 };
-#[cfg(windows)]
-pub(crate) use super::windows::{connection_metered, shutting_down};
 
 // Drives
 #[cfg(not(windows))]
@@ -316,16 +312,14 @@ pub(crate) use super::windows::redirection_guard::{
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::{
     Crash, attach_parent_console, end_with_arke, memory_use, on_crash, process_running,
-    set_background_priority, set_thread_background_priority, wait_for_process, without_any_console,
-    without_console,
+    set_background_priority, without_any_console, without_console,
 };
 #[cfg(windows)]
 pub(crate) use super::windows::process::{
     Crash, allow_foreground, as_background_helper, attach_parent_console, cap_working_set,
     end_with_arke, has_visible_window, keep_stdio_private, lift_working_set_cap, memory_use,
-    on_crash, process_running, set_background_priority, set_memory_priority_low,
-    set_thread_background_priority, trim_working_set, wait_for_process, without_any_console,
-    without_console,
+    on_crash, process_running, set_background_priority, set_memory_priority_low, trim_working_set,
+    without_any_console, without_console,
 };
 #[cfg(all(windows, test))]
 pub(crate) use super::windows::process::{in_helper_job, process_alive};

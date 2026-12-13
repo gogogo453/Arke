@@ -1255,7 +1255,7 @@ pub(super) static ROWS: &[Row] = &[
         startup::start_menu,
     )
     // The installer made its own shortcut; Arke's would only duplicate it.
-    .when(|_| !crate::update::installed_by_setup())
+    .when(|_| !crate::install_info::installed_by_setup())
     .windows()
     .holds(on_off!(start_menu)),
     Row::new(
@@ -1327,14 +1327,6 @@ pub(super) static ROWS: &[Row] = &[
         "report.title",
         about::report,
     ),
-    Row::new(
-        (P::About, G::AboutAdvanced, 10),
-        "update-route",
-        "update.route",
-        about::update_route,
-    )
-    // A package manager owns the update (and its route) when the exe lives in its folder.
-    .when(|_| crate::update::package_manager().is_none()),
     Row::new(
         (P::About, G::AboutAdvanced, 20),
         "settings-file",
@@ -1518,8 +1510,8 @@ mod tests {
     }
 
     /// The status bar is a row of its own, not a line under "Show check boxes"; What's new hangs
-    /// under the update card, and the route, the settings file and removal are plain rows of
-    /// their own group.
+    /// under the Updates card, and the settings file and removal are plain rows of their own
+    /// group.
     #[test]
     fn rows_that_read_as_options_of_another_are_placed_on_purpose() {
         let by_key = |key: &str| find(key).expect("the row exists");
@@ -1527,7 +1519,7 @@ mod tests {
         assert_eq!(by_key("status-chip").group, by_key("show-checkboxes").group);
         assert!(by_key("whats-new").sub && by_key("whats-new-auto").sub);
         assert_eq!(by_key("whats-new").group, by_key("update").group);
-        for key in ["update-route", "settings-file", "uninstall"] {
+        for key in ["settings-file", "uninstall"] {
             assert_eq!(by_key(key).group, GroupId::AboutAdvanced, "{key}");
             assert!(!by_key(key).sub, "{key}");
         }

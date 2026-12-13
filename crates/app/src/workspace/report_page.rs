@@ -20,8 +20,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use super::Workspace;
+use super::links::{button, open_url};
 use super::settings_panel::{SettingsEvent, SettingsPanel, expander};
-use super::update_page::{button, open_url};
 use crate::assets::Icon;
 use crate::build_info;
 use crate::settings::{Settings, SettingsStore};
@@ -117,14 +117,14 @@ fn environment() -> String {
         "- Arke: {}\n- {label}: {}\n- Installed from: {}\n- Locale: {}\n",
         build_info::describe(),
         system_version(),
-        installed_from(crate::update::package_manager()),
+        installed_from(crate::install_info::package_manager()),
         &*rust_i18n::locale()
     )
 }
 
 /// Where this copy came from, so a report about a package made elsewhere can be told apart: the
 /// package manager that owns it, or Arke's own download, which updates itself.
-fn installed_from(manager: Option<crate::update::PackageManager>) -> &'static str {
+fn installed_from(manager: Option<crate::install_info::PackageManager>) -> &'static str {
     manager.map_or("Arke's download (updates itself)", |manager| manager.name())
 }
 
@@ -736,7 +736,7 @@ pub(super) fn check_row(
 #[cfg(test)]
 mod tests {
     use super::{MAX_URL, compose, encode, installed_from, issue_url, log_tail};
-    use crate::update::PackageManager;
+    use crate::install_info::PackageManager;
     use rust_i18n::t;
 
     #[test]

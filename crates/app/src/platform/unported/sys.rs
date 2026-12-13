@@ -20,9 +20,9 @@ use arke_remote::mtp::{Device, NoDevices, Object, Portable};
 use super::VirtualDrop;
 #[cfg(not(target_os = "linux"))]
 use crate::instance::{Asked, Quit, Reply, Request, SendOutcome};
-use crate::platform::DropEffect;
 #[cfg(not(target_os = "linux"))]
-use crate::platform::{DriveEvent, error::PlatformError};
+use crate::platform::DriveEvent;
+use crate::platform::DropEffect;
 use crate::shell::{ShellError, WindowRef};
 
 // ─── The current user, the whole-computer search service and remote places
@@ -299,18 +299,6 @@ pub(crate) fn run_elevated(_exe: &Path, _args: &str) -> io::Result<u32> {
 /// The Windows version: none here.
 pub(crate) fn windows_version() -> Option<(u32, u32, u32)> {
     None
-}
-
-/// Whether the network connection is metered: not known here, so not.
-#[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
-pub(crate) fn connection_metered() -> bool {
-    false
-}
-
-/// Whether the system is shutting down: not told here.
-#[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
-pub(crate) fn shutting_down() -> bool {
-    false
 }
 
 // ─── Drives: no drive letters here, and nothing is known about the disks
@@ -627,16 +615,6 @@ pub(crate) fn process_running(_pid: u32) -> bool {
 /// Lowers or restores the whole process's priority in the background: left as it is here.
 #[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
 pub(crate) fn set_background_priority(_background: bool) {}
-
-/// This thread at background priority: not supported here.
-#[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
-pub(crate) fn set_thread_background_priority() -> Result<(), impl std::fmt::Display> {
-    Err::<(), _>(PlatformError::Unsupported)
-}
-
-/// Waits for the process `pid` to end: not told here, so it returns at once.
-#[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
-pub(crate) fn wait_for_process(_pid: u32, _timeout: Duration) {}
 
 /// `command` starts without any console: consoles aren't the system's here, it is left as it is.
 pub(crate) fn without_any_console(command: &mut Command) -> &mut Command {

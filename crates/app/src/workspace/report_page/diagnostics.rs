@@ -16,8 +16,8 @@ use std::fmt::Write as _;
 use arke_core::format::format_size_base;
 use arke_core::scrub;
 
+use crate::install_info::PackageManager;
 use crate::platform::types::{DriveKind, DriveReport, ProductState, SecurityReport};
-use crate::update::PackageManager;
 
 /// The kind of folder the running exe is in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -157,8 +157,8 @@ fn install_line() -> String {
     format!(
         "- Install: {} ({}: {path})\n",
         install_method(
-            crate::update::package_manager(),
-            crate::update::installed_by_setup(),
+            crate::install_info::package_manager(),
+            crate::install_info::installed_by_setup(),
             crate::platform::paths::portable_dir().is_some(),
             place,
         ),

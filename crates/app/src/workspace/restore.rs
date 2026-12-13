@@ -185,8 +185,7 @@ impl Workspace {
             return;
         }
         let startup = std::mem::replace(&mut self.startup, Startup::Done);
-        let start = crate::update::start_location(store.settings.start_location);
-        crate::update::start_handled();
+        let start = store.settings.start_location;
         if let Some(place) = self.place_from_settings(startup, start, &store.settings, cx) {
             crate::window_place::move_to_place(window, place, cx);
         }

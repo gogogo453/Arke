@@ -11,7 +11,7 @@ use super::tooltips::note_menu_open;
 use super::{
     CompareFolders, DuplicateTab, GoHome, OpenPalette, OpenSetupGuide, OpenTerminal,
     OpenWorkspaces, SelectDifferences, ToggleSyncBrowsing, Workspace, drag_area, sidebar,
-    strip_drag_area, tabmove, tabstrip, update_page,
+    strip_drag_area, tabmove, tabstrip,
 };
 use crate::a11y::A11yExt as _;
 use crate::theme::{self, UiFont as _};
@@ -288,7 +288,6 @@ impl Render for Workspace {
             .children(editor)
             .children(sidebar_menu)
             .children(self.render_welcome_tip(cx))
-            .children(update_page::update_notice(cx))
             .children(self.render_updated_notice(cx))
             .children(self.render_recycle_ask())
             .children(self.dialogs.net())

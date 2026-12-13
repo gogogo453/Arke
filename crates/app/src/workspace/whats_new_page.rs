@@ -1,7 +1,7 @@
 //! What's new page, like Home and the Recycle Bin a page owned by one tab. It opens by itself
 //! the first time Arke runs after an update to a version with highlights (`whats_new.rs` decides
-//! when; after other updates a notice in the corner opens it), from Settings › About, and for an
-//! update that isn't installed yet (from its notice, the Updates card or the tray).
+//! when; after other updates a notice in the corner opens it) and from Settings › About. "After an
+//! update" means after you installed a newer build: Arke no longer updates itself (`CLAUDE.md`).
 //!
 //! The first version on the page leads with its highlights as cards, one large and up to three
 //! under it, each with its picture (`media.rs`) when this build has it; the rest of its notes
@@ -30,7 +30,6 @@ use crate::build_info;
 use crate::keynav::KeyStop as _;
 use crate::settings::SettingsStore;
 use crate::theme;
-use crate::update::{self, UpdateState};
 use crate::whats_new::{self, Block, Highlight, Release, Startup};
 
 /// Why the page is open, which decides its heading.
@@ -40,8 +39,6 @@ pub(crate) enum Mode {
     Updated { seen: Option<String> },
     /// Opened by hand: this version and the ones before.
     Browse,
-    /// An update that isn't installed yet, with its notes from GitHub.
-    Available(update::Release),
 }
 
 /// An update that showed its notice instead of the page (see
@@ -115,7 +112,7 @@ pub(crate) struct WhatsNewPage {
     guide: bool,
     focus: FocusHandle,
     scroll: ScrollHandle,
-    /// Redraws when the update's download moves on, and when the guide is done (its entry goes).
+    /// Redraws when the settings change, and when the guide is done (its entry goes).
     _redraw: Vec<gpui::Subscription>,
 }
 
@@ -139,13 +136,6 @@ impl WhatsNewPage {
         // Each version, and whether it is this build's own changes.
         let mut versions: Vec<(Release, bool)> = Vec::new();
         match &mode {
-            Mode::Available(release) => {
-                versions.push((
-                    whats_new::available(&release.version, &release.notes),
-                    false,
-                ));
-                versions.extend(released(whats_new::since(&all, None, &version)));
-            }
             Mode::Updated { seen } => {
                 versions.extend(whats_new::this_build(lang).map(|r| (r, true)));
                 versions.extend(released(whats_new::since(&all, seen.as_deref(), &version)));
@@ -160,7 +150,7 @@ impl WhatsNewPage {
         // release still shows that release's cards.
         let featured = match &mode {
             Mode::Updated { .. } => whats_new::first_highlighted(versions.iter().map(|(r, _)| r)),
-            Mode::Browse | Mode::Available(_) => versions
+            Mode::Browse => versions
                 .first()
                 .filter(|(r, _)| whats_new::highlighted(r))
                 .map(|_| 0),
@@ -177,27 +167,11 @@ impl WhatsNewPage {
                 Section::new(release, testing, cards)
             })
             .collect();
-        // The pictures built in are those of the last version with highlights: never an update's
-        // not installed yet.
-        let pictures = if matches!(mode, Mode::Available(_)) {
-            Vec::new()
-        } else {
-            Self::pictures(sections.iter().find(|s| !s.highlights.is_empty()), cx)
-        };
-        // An update not installed yet: its notes, open (asked for from its notice). Otherwise
-        // every list starts folded, the newest with how many changes of each kind it has.
-        let expanded = sections
-            .first()
-            .filter(|s| s.highlights.is_empty() && matches!(mode, Mode::Available(_)))
-            .map(|_| 0)
-            .into_iter()
-            .collect();
+        // The pictures built in are those of the last version with highlights.
+        let pictures = Self::pictures(sections.iter().find(|s| !s.highlights.is_empty()), cx);
+        // Every list starts folded, the newest with how many changes of each kind it has.
+        let expanded = BTreeSet::default();
         let guide = matches!(mode, Mode::Updated { .. }) && super::welcome::offer_once(cx);
-        if let Mode::Available(release) = &mode
-            && lang != "en"
-        {
-            Self::fetch_localized_notes(release.version.clone(), lang, cx);
-        }
         Self {
             mode,
             version,
@@ -208,47 +182,8 @@ impl WhatsNewPage {
             guide,
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
-            _redraw: crate::redraw::follow(
-                crate::redraw::Stores::UPDATE | crate::redraw::Stores::SETTINGS,
-                cx,
-            ),
+            _redraw: crate::redraw::follow(crate::redraw::Stores::SETTINGS, cx),
         }
-    }
-
-    /// The GitHub release body is English only. Fetches the new version's section of the
-    /// changelog in the UI language (what What's new shows after the update) and swaps it in when
-    /// it arrives; on any failure the English notes stay.
-    fn fetch_localized_notes(version: String, lang: &'static str, cx: &mut Context<Self>) {
-        let (tx, rx) = flume::bounded(1);
-        let asked = version.clone();
-        crate::explorer::spawn_thread("update-notes", move || {
-            let _ = tx.send(whats_new::fetch_localized_changelog(lang, &asked));
-        });
-        cx.spawn(async move |this, cx| {
-            let Ok(text) = rx.recv_async().await else {
-                return;
-            };
-            let Some(localized) = whats_new::available_in(&version, text.as_deref()) else {
-                return;
-            };
-            let _ = this.update(cx, |page, cx| {
-                if let Some(first) = page.sections.first_mut()
-                    && first.release.version == version
-                {
-                    let cards = if whats_new::highlighted(&localized) {
-                        Cards::Lead
-                    } else {
-                        Cards::No
-                    };
-                    *first = Section::new(localized, first.testing, cards);
-                    if !first.highlights.is_empty() {
-                        page.expanded.remove(&0);
-                    }
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
     }
 
     /// The pictures of `featured`'s highlights that the build has (the last version with
@@ -285,49 +220,7 @@ impl WhatsNewPage {
                 t!("whats_new.title").into_owned(),
                 Some(t!("update.desc", version = self.version).into_owned()),
             ),
-            Mode::Available(release) => (
-                t!("update.available", version = release.version).into_owned(),
-                Some(t!("whats_new.not_installed").into_owned()),
-            ),
         }
-    }
-
-    /// Download, progress or restart for an update that isn't installed yet.
-    fn update_action(&self, cx: &App) -> Option<AnyElement> {
-        let Mode::Available(release) = &self.mode else {
-            return None;
-        };
-        let line = |text: String| {
-            div()
-                .text_size(theme::fs_13())
-                .text_color(theme::text_muted())
-                .child(text)
-                .into_any_element()
-        };
-        Some(match UpdateState::get(cx) {
-            UpdateState::Downloading(r, got, total) if r.version == release.version => {
-                line(super::update_page::downloading_text(&r.version, got, total))
-            }
-            UpdateState::Ready(r, exe) | UpdateState::Canceled(r, exe)
-                if r.version == release.version =>
-            {
-                super::update_page::button(
-                    "whats-new-restart",
-                    t!("update.restart"),
-                    true,
-                    move |_, _, cx| update::restart(&exe, cx),
-                )
-            }
-            _ => {
-                let release = release.clone();
-                super::update_page::button(
-                    "whats-new-install",
-                    t!("update.install"),
-                    true,
-                    move |_, _, cx| update::start_download(release.clone(), cx),
-                )
-            }
-        })
     }
 
     /// Opens or folds the notes of version `ix`.
@@ -338,12 +231,10 @@ impl WhatsNewPage {
         cx.notify();
     }
 
-    /// The tag after a version: this build's own changes, or an update not installed yet.
-    fn tag(&self, ix: usize, section: &Section) -> Option<String> {
+    /// The tag after a version: this build's own changes.
+    fn tag(section: &Section) -> Option<String> {
         if section.testing {
             Some(t!("whats_new.testing").into_owned())
-        } else if ix == 0 && matches!(self.mode, Mode::Available(_)) {
-            Some(t!("whats_new.not_installed_tag").into_owned())
         } else {
             None
         }
@@ -396,7 +287,7 @@ impl WhatsNewPage {
         }
         let open = self.expanded.contains(&ix);
         let release = &section.release;
-        let tag = self.tag(ix, section);
+        let tag = Self::tag(section);
         // The newest version says how many changes of each kind it has, as its list starts
         // folded.
         let counts = (ix == 0)
@@ -551,7 +442,7 @@ impl WhatsNewPage {
     fn featured(&self, ix: usize, section: &Section, cx: &mut Context<Self>) -> AnyElement {
         let others = (!section.blocks.is_empty()).then(|| {
             let open = self.expanded.contains(&ix);
-            let tag = self.tag(ix, section);
+            let tag = Self::tag(section);
             let label = t!("whats_new.others").into_owned();
             let counts = counts_text(&section.blocks);
             // Read as "Other new features and fixes, Features 6 · Fixes 24, tag".
@@ -995,8 +886,7 @@ impl Render for WhatsNewPage {
                                                     .text_color(theme::text_muted())
                                                     .child(s)
                                             })),
-                                    )
-                                    .children(self.update_action(cx)),
+                                    ),
                             )
                             .children(sections)
                             .child(
@@ -1018,7 +908,7 @@ impl Render for WhatsNewPage {
                                         .key_stop()
                                         .on_click(
                                             move |_, _, cx| {
-                                                super::update_page::open_url(&changelog, cx);
+                                                super::links::open_url(&changelog, cx);
                                             },
                                         ),
                                     ),
@@ -1054,7 +944,7 @@ fn star_line() -> AnyElement {
         .text_size(theme::fs_12())
         .text_color(theme::text_muted())
         .child(StyledText::new(text).with_highlights(github))
-        .on_click(|_, _, cx| super::update_page::open_url(build_info::SOURCE_URL, cx))
+        .on_click(|_, _, cx| super::links::open_url(build_info::SOURCE_URL, cx))
         .into_any_element()
 }
 
@@ -1109,13 +999,6 @@ impl Workspace {
         let (version, _) = build(cx);
         // The notice says the rest; the page itself is open now.
         self.pages.updated_notice = None;
-        if let Mode::Available(release) = &mode {
-            // Read before installing: after restarting into it, only the notice says so.
-            let previewed = release.version.clone();
-            SettingsStore::global(cx).update(cx, |s, cx| {
-                s.update(|st| st.whats_new_previewed = Some(previewed), cx);
-            });
-        }
         let view = cx.new(|cx| WhatsNewPage::new(mode, version, cx));
         let events = cx.subscribe_in(&view, window, Self::on_whats_new_event);
         if !self.go_to_page(existing.as_ref(), window, cx) {
@@ -1225,13 +1108,13 @@ impl Workspace {
     /// note or a newer update's notice.
     pub(super) fn render_updated_notice(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let notice = self.pages.updated_notice.as_ref()?;
-        if self.pages.welcome_tip || UpdateState::has_news(cx) {
+        if self.pages.welcome_tip {
             return None;
         }
         let title = t!("whats_new.notice_title", version = notice.version).into_owned();
         let seen = notice.seen.clone();
         let workspace = cx.weak_entity();
-        let open = super::update_page::button(
+        let open = super::links::button(
             "updated-notice-open",
             t!("whats_new.notice_open"),
             true,
@@ -1311,11 +1194,6 @@ impl Workspace {
     ) {
         cx.set_global(PretendBuild(version.to_string(), channel));
         cx.set_global(StartupDone(false));
-    }
-
-    #[cfg(test)]
-    pub(crate) fn whats_new_for_test(&self) -> Option<Entity<WhatsNewPage>> {
-        self.pages.whats_new.as_ref().map(|p| p.view.clone())
     }
 
     /// What's new page for the content area, or `None` when closed.

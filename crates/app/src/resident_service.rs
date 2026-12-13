@@ -10,7 +10,7 @@ use crate::instance::{Request, SendOutcome};
 use crate::open_request::{
     handle_open, handle_search, note_handed_over, note_open_by, select_items,
 };
-use crate::{api, instance, settings, update_quiet};
+use crate::{api, instance, settings};
 
 /// Quits when the last window closes, except in `resident` mode with "Keep running in background"
 /// on.
@@ -23,7 +23,7 @@ pub(crate) fn quit_with_last_window(resident: bool, cx: &mut App) {
                 .keep_running;
         if !keep && cx.windows().is_empty() {
             log::info!("last window closed, not staying in the background: quitting");
-            update_quiet::quit(update_quiet::QuitReason::User, cx);
+            crate::quit::quit(crate::quit::QuitReason::User, cx);
         }
     })
     .detach();
@@ -110,7 +110,7 @@ pub(crate) fn start_resident_service(
             cx.update(crate::platform::sys::apply_activation_token);
             let handled = cx.update(|cx| match request {
                 Request::Quit => {
-                    update_quiet::quit(update_quiet::QuitReason::Other, cx);
+                    crate::quit::quit(crate::quit::QuitReason::Other, cx);
                     true
                 }
                 Request::Select { folder, items } => {

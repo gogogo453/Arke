@@ -89,7 +89,6 @@ mod properties_window;
 mod quick_look;
 mod quick_look_video;
 mod quiet_toasts;
-mod quiet_update;
 mod remote;
 mod row_marquee;
 mod scale;

@@ -1209,17 +1209,9 @@ pub(crate) struct Settings {
     pub(crate) shortcuts: std::collections::BTreeMap<String, Vec<String>>,
     /// Commands run from the command palette, newest first.
     pub(crate) recent_commands: Vec<String>,
-    /// Auto update: channel (`None` follows this build's channel), whether to check automatically,
-    /// and the last check time (Unix seconds).
-    pub(crate) update_channel_choice: Option<crate::build_info::Channel>,
-    pub(crate) update_auto: bool,
-    pub(crate) update_checked: Option<u64>,
-    /// The update whose notice bar was closed (`Some("0.4.0")`): it doesn't come back for that
-    /// version, only for a newer one.
-    pub(crate) update_dismissed: Option<String>,
-    /// Download route for updates (`update_route.rs`): empty for GitHub directly, an https prefix
-    /// or an HTTP proxy `host:port`. Only update checks and downloads use it.
-    pub(crate) update_route: String,
+    // The auto-update keys (`update_channel_choice`, `update_auto`, `update_checked`,
+    // `update_dismissed`, `update_route`) are gone with the updater (`CLAUDE.md`). An older file's
+    // values are kept untouched among the unknown keys (`other`) and read by nothing.
     /// Windows' RedirectionGuard is on for every program on this PC (a policy): the copy Arke
     /// started again through the desktop shell still had it, so later starts don't try that
     /// (`platform/src/windows/redirection_guard.rs`). Cleared by a start without it. Per machine:
@@ -1398,11 +1390,6 @@ impl Default for Settings {
             mft_list: std::collections::BTreeMap::new(),
             shortcuts: std::collections::BTreeMap::new(),
             recent_commands: Vec::new(),
-            update_channel_choice: None,
-            update_auto: true,
-            update_checked: None,
-            update_dismissed: None,
-            update_route: String::new(),
             redirection_guard_by_policy: false,
             taskbar_pins_id: None,
             whats_new_auto: true,
@@ -2419,12 +2406,6 @@ impl Settings {
         }
         out.retain(|p| !self.search_network_excluded.contains(p));
         out
-    }
-
-    pub(crate) fn update_channel(&self) -> crate::build_info::Channel {
-        self.update_channel_choice
-            .or_else(crate::build_info::built_channel)
-            .unwrap_or_default()
     }
 }
 
@@ -3596,7 +3577,6 @@ mod tests {
         "version": 99,
         "material": "glass",
         "theme": "sepia",
-        "update_channel_choice": "beta",
         "tint": {"gradient": ["#102030", "#405060"]},
         "density": "compact",
         "show_hidden": true,
@@ -3665,7 +3645,7 @@ mod tests {
                 },
                 place: None,
             }],
-            // `material`, `theme`, `update_channel_choice` and `tint`: their defaults.
+            // `material`, `theme` and `tint`: their defaults.
             other: future_keys(),
             ..Settings::default()
         };
@@ -4100,7 +4080,6 @@ mod tests {
             default_view: ViewMode::Columns,
             nav_scope: NavScope::WithinTab,
             language: Language::Ja,
-            update_channel_choice: Some(crate::build_info::Channel::Rc),
             pinned: vec![p(r"D:\projects")],
             favorites: Some(vec![p(r"C:\Users\u\Desktop")]),
             recent: vec![p(r"D:\projects"), p(r"C:\Users\u")],

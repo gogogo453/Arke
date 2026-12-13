@@ -382,7 +382,6 @@ const STAYS_LOCAL: &[&str] = &[
     "workspace/settings_panel/rows.rs wrapping_card",
     "workspace/settings_panel/appearance.rs font_card",
     "workspace/settings_panel/search_page.rs search_history_card",
-    "workspace/update_page.rs update_card",
     // Columns as toggled chips filled with the accent: no component has that look.
     "workspace/settings_panel/sorting.rs column_toggles",
     // Shorthands for `switch_with`, which draws the Switch component.
@@ -1129,43 +1128,8 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "thumb_host.rs STATE",
         "thumbnail helper process handle; never drawn",
     ),
-    ("update.rs FOUND", "how Arke was installed, read once"),
-    (
-        "update.rs MISSING",
-        "whether a package install has Arke's repository, read once",
-    ),
-    (
-        "update.rs JUST_UPDATED",
-        "this process is the new version; read at startup",
-    ),
-    (
-        "update.rs SETUP_RUNNING",
-        "an installer is running; read on a click, never drawn",
-    ),
-    (
-        "update_quiet.rs HEAD_START",
-        "started at sign-in; read at startup, never drawn",
-    ),
-    (
-        "update_quiet.rs QUIT_REASON",
-        "why the process quits; never drawn",
-    ),
-    (
-        "update_quiet.rs RESIDENT",
-        "whether this process stays in the background; never drawn",
-    ),
-    (
-        "update_quiet.rs WRITABLE",
-        "whether the install folder is writable, read once",
-    ),
-    (
-        "update_route.rs CURRENT",
-        "the update route, kept in step with the settings, which Settings follows",
-    ),
-    (
-        "update_route.rs LAST",
-        "the last update request's route, shown after UpdateState::set, which notifies",
-    ),
+    ("install_info.rs FOUND", "how Arke was installed, read once"),
+    ("quit.rs QUIT_REASON", "why the process quits; never drawn"),
     (
         "video_host.rs BLOCKED_UNTIL",
         "video helper process: retry back-off; never drawn",
@@ -1415,10 +1379,6 @@ const NOT_DRAWN: &[(&str, &str)] = &[
     (
         "touch_hold.rs TouchPress",
         "a press comes from a finger; read when a drag starts",
-    ),
-    (
-        "update_quiet.rs HostGlobal",
-        "the updater's system access; never drawn",
     ),
     (
         "workspace.rs LastActiveWindow",
@@ -1757,9 +1717,6 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ("app/properties.rs is_loaded_for_test", INSIDE),
     ("app/properties.rs is_stopped_for_test", INSIDE),
     ("app/properties.rs name_input_for_test", REACHES),
-    ("app/update.rs set_for_test", SETS_UP),
-    ("app/update_quiet.rs set_host_for_test", SETS_UP),
-    ("app/whats_new.rs set_localized_changelog_for_test", SETS_UP),
     // A release's changelog with highlights, and their pictures, which the build only has for
     // a real release.
     ("app/whats_new.rs set_changelog_for_test", SETS_UP),
@@ -1823,15 +1780,11 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ("app/workspace/tabstrip.rs strip_edges_for_test", DRAWN),
     ("app/workspace/tabstrip.rs strip_max_offset_for_test", DRAWN),
     ("app/workspace/tabstrip.rs strip_offset_for_test", DRAWN),
-    ("app/workspace/update_page.rs opened_urls_for_test", OUTSIDE),
+    ("app/workspace/links.rs opened_urls_for_test", OUTSIDE),
     ("app/workspace/welcome.rs set_first_run_for_test", SETS_UP),
     (
         "app/workspace/whats_new_page.rs pretend_build_for_test",
         SETS_UP,
-    ),
-    (
-        "app/workspace/whats_new_page.rs whats_new_for_test",
-        REACHES,
     ),
     // Stands in for security software that refuses Arke's own copy of a file.
     ("platform/windows/fast_copy.rs refuse_for_test", SETS_UP),

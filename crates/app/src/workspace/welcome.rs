@@ -159,7 +159,7 @@ fn set(cx: &mut App, f: impl FnOnce(&mut Settings)) {
 
 /// Whether the Start menu row is offered: not when the installer made its own shortcut.
 fn offers_start_menu() -> bool {
-    !crate::update::installed_by_setup()
+    !crate::install_info::installed_by_setup()
 }
 
 /// The page was left without Get started: it isn't offered again, and nothing else changes.
@@ -1643,10 +1643,9 @@ impl Workspace {
     }
 
     /// After a first run's Get started: a note in the corner saying where the page is found
-    /// again, until its × is clicked. Read out as it appears; it doesn't take the keyboard. An
-    /// update's notice, which takes the same corner, goes first.
+    /// again, until its × is clicked. Read out as it appears; it doesn't take the keyboard.
     pub(super) fn render_welcome_tip(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !self.pages.welcome_tip || crate::update::UpdateState::has_news(cx) {
+        if !self.pages.welcome_tip {
             return None;
         }
         let text = t!("welcome.tip").into_owned();

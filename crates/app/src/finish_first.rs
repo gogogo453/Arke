@@ -11,7 +11,7 @@ use gpui::{App, Global};
 
 use crate::app_windows::{bring_to_front, last_window, open_explorer};
 use crate::explorer::{AppEvent, Explorer, Services};
-use crate::update_quiet::{QuitReason, ops_running, quit_now};
+use crate::quit::{QuitReason, ops_running, quit_now};
 
 /// How often a waiting quit looks whether the operations are done.
 pub(crate) const POLL: Duration = Duration::from_millis(500);

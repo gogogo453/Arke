@@ -114,14 +114,14 @@ settings! {
         show_type show_size show_extension show_attributes show_link_target show_dimensions
         column_order decimal_sizes kb_sizes tray_icon menu_hidden menu_order menu_pinned menu_pin_owners
         menu_pin_types menu_pin_seen pin_hint_seen expand_more_options more_options_rows mft_list
-        shortcuts recent_commands update_auto update_checked update_dismissed update_route
+        shortcuts recent_commands
         redirection_guard_by_policy taskbar_pins_id whats_new_auto whats_new_seen
         whats_new_previewed open_with_extra autostart start_menu start_menu_offered
         onboarding_done onboarding_offered session session_windows window properties_window;
     lenient:
         tab_layout tab_strip_place new_tab last_tab density search_default theme dark_shade accent
         tint material copy_path_style start_location sort_by folders default_view nav_scope
-        language drag_default update_channel_choice;
+        language drag_default;
     sections:
         collapsed_sections hidden_sections;
     keys:

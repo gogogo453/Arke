@@ -66,8 +66,7 @@ pub(crate) use rows::flyout_switch;
 #[cfg(windows)]
 pub(in crate::workspace) use rows::card;
 pub(in crate::workspace) use rows::{
-    Ui, card_min_h, choice_with, expander, expander_spoken, group, group_with, row, row_icon,
-    row_text, set, switch, text_button,
+    Ui, card_min_h, expander, group, group_with, row, row_icon, row_text, set, switch, text_button,
 };
 pub(in crate::workspace) use startup::{AUTOSTART_TITLE, START_MENU_TITLE};
 pub(in crate::workspace) use tiles::{
@@ -189,8 +188,6 @@ pub(crate) struct SettingsPanel {
     app_input: Entity<TextInput>,
     /// The keyboard on the rows of the pinned commands and the "Open with" programs (#836).
     menu_rows: super::menuprefs::RowKeys,
-    /// About › Updates: the download route (`update_route.rs`).
-    route_input: Entity<TextInput>,
     /// The external copy and preview programs' command lines (`external.rs`).
     copy_input: Entity<TextInput>,
     preview_input: Entity<TextInput>,
@@ -473,7 +470,7 @@ impl super::sidebar::Sidebar {
     /// Sidebar Settings button at the bottom; clicking it again closes Settings. While open its
     /// text darkens but it gets no accent bar: the category list on the page is the one place
     /// that shows where you are, and the tab already says Settings.
-    pub(super) fn render_settings_button(&self, cx: &App) -> gpui::Stateful<gpui::Div> {
+    pub(super) fn render_settings_button(&self) -> gpui::Stateful<gpui::Div> {
         let open = self.props.settings_open;
         div()
             .id("open-settings")
@@ -512,8 +509,6 @@ impl super::sidebar::Sidebar {
                     }),
             )
             .child(t!("settings.title").into_owned())
-            // Update badge when a new version is available.
-            .children(super::update_page::sidebar_badge(cx))
             .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
                 // Ctrl: a new tab behind, as for a folder (#591), and never closes it.
                 if this.ctrl_clicked_page(super::pages::PageKind::Settings, e.modifiers(), window, cx) {
@@ -786,13 +781,6 @@ impl SettingsPanel {
         let app_input =
             cx.new(|cx| TextInput::new(t!("openwith.placeholder").to_string(), cx).key_stop());
         subscriptions.push(cx.subscribe_in(&app_input, window, Self::on_app_input));
-        let route_input = cx.new(|cx| {
-            let mut input =
-                TextInput::new(t!("update.route_placeholder").to_string(), cx).key_stop();
-            input.set_text(settings.update_route.clone(), cx);
-            input
-        });
-        subscriptions.push(cx.subscribe_in(&route_input, window, Self::on_route_input));
         let copy_input = cx.new(|cx| {
             let mut input = TextInput::new(files::COPY_PLACEHOLDER.to_owned(), cx).key_stop();
             input.set_text(settings.external_copy.clone(), cx);
@@ -838,12 +826,11 @@ impl SettingsPanel {
             this.sync_exclude_box(window, cx);
             cx.notify();
         }));
-        // What the pages show of the rest of the app: the update and the problem report (About),
+        // What the pages show of the rest of the app: the problem report (About),
         // why the global shortcut isn't registered (Shortcuts), the search history and the index
         // (Search), the views remembered per folder (Sorting).
         subscriptions.extend(crate::redraw::follow(
-            Stores::UPDATE
-                | Stores::REPORT
+            Stores::REPORT
                 | Stores::HOTKEY
                 | Stores::SEARCH_HISTORY
                 | Stores::GLOBAL_SEARCH
@@ -900,7 +887,6 @@ impl SettingsPanel {
             import_input,
             app_input,
             menu_rows: super::menuprefs::RowKeys::default(),
-            route_input,
             copy_input,
             preview_input,
             switch_input,

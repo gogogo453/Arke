@@ -777,7 +777,7 @@ impl Sidebar {
                 ))
             })
             .child(div().flex_1().min_h(theme::s_8()))
-            .child(self.rail_settings(settings_open, cx))
+            .child(self.rail_settings(settings_open))
     }
 
     /// The buttons of `sections`, in their order: Home where it was moved among them, the
@@ -858,15 +858,14 @@ impl Sidebar {
         .into_any_element()
     }
 
-    /// Settings, with a dot for a new version where the full sidebar shows "Update available".
-    fn rail_settings(&self, settings_open: bool, cx: &App) -> AnyElement {
+    /// Settings.
+    fn rail_settings(&self, settings_open: bool) -> AnyElement {
         rail_button(
             "rail-settings",
             icon(Icon::Settings, settings_open),
             &t!("settings.title"),
             settings_open,
         )
-        .children(update_dot(cx))
         .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
             if this.ctrl_clicked_page(super::pages::PageKind::Settings, e.modifiers(), window, cx) {
                 return;
@@ -1429,20 +1428,6 @@ impl Sidebar {
                     .flatten(),
             )
             .child(self.render_places_and_tabs(cx))
-            .child(self.render_sidebar_footer(cx))
+            .child(self.render_sidebar_footer())
     }
-}
-
-/// The new-version dot on the Settings button.
-fn update_dot(cx: &App) -> Option<AnyElement> {
-    crate::update::UpdateState::has_news(cx).then(|| {
-        div()
-            .absolute()
-            .top(crate::theme::scaled_px(6.))
-            .right(crate::theme::scaled_px(6.))
-            .size(crate::theme::scaled_px(7.))
-            .rounded(theme::R_FULL)
-            .bg(theme::signal())
-            .into_any_element()
-    })
 }

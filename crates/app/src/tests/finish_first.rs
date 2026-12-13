@@ -2,8 +2,8 @@
 
 use super::*;
 use crate::finish_first;
+use crate::quit::{self, QuitReason};
 use crate::settings::SettingsStore;
-use crate::update_quiet::{self, QuitReason};
 
 /// A window on `C:\src` copying `a.txt` into `C:\dst`, with "Keep running" off; the copy goes on
 /// once something is sent.
@@ -71,7 +71,7 @@ fn waits(cx: &mut TestAppContext) {
         cx.executor().advance_clock(finish_first::POLL);
         cx.run_until_parked();
     }
-    assert!(!update_quiet::quit_noted(), "the copy still runs");
+    assert!(!quit::quit_noted(), "the copy still runs");
 }
 
 /// Closing the last window lets the copy finish, then Arke quits.
@@ -83,7 +83,7 @@ fn closing_the_last_window_finishes_the_copy_first(cx: &mut TestAppContext) {
     waits(cx);
     assert_eq!(shell.ops().len(), 0);
     go.send(()).unwrap();
-    until(cx, "quits", |_| update_quiet::quit_noted());
+    until(cx, "quits", |_| quit::quit_noted());
     assert_eq!(shell.ops().len(), 1, "copied");
     assert!(cx.windows().is_empty(), "nothing to show: no window");
 }
@@ -93,12 +93,12 @@ fn closing_the_last_window_finishes_the_copy_first(cx: &mut TestAppContext) {
 fn tray_quit_closes_the_windows_and_finishes_the_copy(cx: &mut TestAppContext) {
     let (shell, go) = copying(cx, false);
     until(cx, "the copy starts", |_| !shell.settled.lock().is_empty());
-    cx.update(|cx| update_quiet::quit(QuitReason::User, cx));
+    cx.update(|cx| quit::quit(QuitReason::User, cx));
     cx.run_until_parked();
     assert!(cx.windows().is_empty());
     waits(cx);
     go.send(()).unwrap();
-    until(cx, "quits", |_| update_quiet::quit_noted());
+    until(cx, "quits", |_| quit::quit_noted());
 }
 
 /// The installer's `--quit` leaves the window open on the running copy, then quits.
@@ -106,12 +106,12 @@ fn tray_quit_closes_the_windows_and_finishes_the_copy(cx: &mut TestAppContext) {
 fn the_installer_waits_for_the_copy(cx: &mut TestAppContext) {
     let (shell, go) = copying(cx, false);
     until(cx, "the copy starts", |_| !shell.settled.lock().is_empty());
-    cx.update(|cx| update_quiet::quit(QuitReason::Other, cx));
+    cx.update(|cx| quit::quit(QuitReason::Other, cx));
     waits(cx);
     assert_eq!(cx.windows().len(), 1);
     assert!(cx.update(|cx| finish_first::waiting(cx)));
     go.send(()).unwrap();
-    until(cx, "quits", |_| update_quiet::quit_noted());
+    until(cx, "quits", |_| quit::quit_noted());
 }
 
 /// A copy that fails with no window open opens one to say so, and Arke stays until it closes.
@@ -134,7 +134,7 @@ fn a_failure_without_a_window_opens_one(cx: &mut TestAppContext) {
     });
     assert!(failed, "the operation list has the failure");
     close_windows(cx);
-    until(cx, "quits", |_| update_quiet::quit_noted());
+    until(cx, "quits", |_| quit::quit_noted());
 }
 
 /// A name taken in the destination, found after the last window closed, is asked about in a new
@@ -158,5 +158,5 @@ fn a_question_without_a_window_opens_one(cx: &mut TestAppContext) {
             })
     });
     assert!(shell.settled.lock().is_empty(), "nothing copied unasked");
-    assert!(!update_quiet::quit_noted());
+    assert!(!quit::quit_noted());
 }

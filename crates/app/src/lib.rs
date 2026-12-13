@@ -88,6 +88,7 @@ mod frame_probe;
 mod global_hotkey;
 mod global_search;
 mod home;
+mod install_info;
 mod instance;
 mod key_reorder;
 mod layout;
@@ -115,6 +116,7 @@ mod prefs;
 mod press_guard;
 mod properties;
 mod quick_access;
+mod quit;
 mod recycle_bin;
 mod redraw;
 mod remote_shell;
@@ -137,10 +139,6 @@ mod tray;
 mod ui_stall;
 #[cfg(windows)]
 mod uninstall;
-mod update;
-mod update_quiet;
-mod update_route;
-mod update_sig;
 mod video_host;
 mod whats_new;
 mod window_place;
@@ -174,8 +172,8 @@ use crate::cli::{Args, BenchArg, edit_label, parse_args, text_args};
 use crate::explorer::Services;
 use crate::follow_settings::{
     follow_autostart_setting, follow_drive_removals, follow_jump_list, follow_language_setting,
-    follow_pin_identity, follow_start_menu_setting, follow_takeover_setting, follow_update_route,
-    follow_win_e_hook, start_type_names,
+    follow_pin_identity, follow_start_menu_setting, follow_takeover_setting, follow_win_e_hook,
+    start_type_names,
 };
 use crate::instance::{OpenRequest, Page, Request};
 use crate::open_request::{
@@ -325,8 +323,6 @@ fn app_main(mut args: Args) {
     if run_shell_host() || run_thumb_host() || run_video_host() {
         return;
     }
-    // Launched by the old version (auto-update): wait for it to exit before taking over residency.
-    update::wait_for_previous(&text_args());
     let started_at = Instant::now();
     // A launch in the background opens no window; any it opens later is no cold start.
     if !args.background {
@@ -341,7 +337,7 @@ fn app_main(mut args: Args) {
     rust_i18n::set_locale(&platform::sys::ui_locale());
     theme::set_mica_available(use_mica());
     // On Linux this reads the package's marker file once; the settings page asks while it draws.
-    let _ = update::package_manager();
+    let _ = install_info::package_manager();
     // From here any filesystem call on this thread trips a debug assertion.
     arke_core::fs::mark_ui_thread();
     arke_core::archive::set_free_space(platform::sys::free_space);
@@ -557,7 +553,6 @@ fn app_main(mut args: Args) {
             cx,
         );
         follow_language_setting(&store, cx);
-        follow_update_route(&store, cx);
         let remotes = remote_shell::start(&store, cx);
         let services = Services {
             fs: Arc::new(arke_remote::RoutingFs::new(
@@ -611,38 +606,14 @@ fn app_main(mut args: Args) {
                 cx,
             );
         }
-        // Auto-update: delete the old binary left from last time; check a bit after startup so it
-        // doesn't compete, then every hour while Arke keeps running (it can stay in the
-        // notification area for days). `auto_check` skips a tick that comes too soon after a check.
-        // A download that is waiting (from before Windows restarted) waits again; with
-        // automatic updates on it goes in when Arke quits (`update_quiet.rs`).
+        // No auto-update in this fork (`CLAUDE.md`): nothing is checked, downloaded or installed
+        // in the background, and quitting only quits.
         if bench.is_none() {
-            let (pending_tx, pending_rx) = flume::bounded(1);
-            explorer::spawn_thread("update-cleanup", move || {
-                let _ = pending_tx.send(update::clean_up_old());
-            });
-            update_quiet::mark_resident(resident, background);
-            cx.on_app_quit(|cx| {
-                update_quiet::on_quit(cx);
+            cx.on_app_quit(|_| {
                 platform::sys::before_quit();
                 // The process ends right after: the last lines (why it quit) go in the file first.
                 crashlog::flush(Duration::from_millis(200));
                 async {}
-            })
-            .detach();
-            cx.spawn(async move |cx| {
-                cx.background_executor()
-                    .timer(Duration::from_secs(15))
-                    .await;
-                if let Ok(Some(file)) = pending_rx.recv_async().await {
-                    cx.update(|cx| update_quiet::restore(file, cx));
-                }
-                loop {
-                    cx.update(update::auto_check);
-                    cx.background_executor()
-                        .timer(Duration::from_secs(3600))
-                        .await;
-                }
             })
             .detach();
         }

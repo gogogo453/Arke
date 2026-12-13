@@ -208,7 +208,8 @@ fn every_control_is_named(cx: &mut TestAppContext) {
             opened.push(format!("{page} › {name}"));
         }
     }
-    assert!(opened.len() > 5, "opened {opened:?}");
+    // Five since About › Updates lost its expander with the updater (`CLAUDE.md`).
+    assert!(opened.len() >= 5, "opened {opened:?}");
 }
 
 /// F6 takes the focus round the areas, and a screen reader is told where it is each time.
@@ -1352,7 +1353,7 @@ fn whats_new_links_work_from_the_keyboard(cx: &mut TestAppContext) {
     );
     press(cx, "enter");
     assert_eq!(
-        cx.update(|_, cx| crate::workspace::update_page::opened_urls_for_test(cx)),
+        cx.update(|_, cx| crate::workspace::links::opened_urls_for_test(cx)),
         [crate::build_info::SOURCE_URL]
     );
 }

@@ -110,7 +110,7 @@ impl SettingsPanel {
         match uninstall::start_from_app(ask.keep_settings) {
             Ok(()) => {
                 log::info!("uninstall: handed over, quitting");
-                crate::update_quiet::quit(crate::update_quiet::QuitReason::Other, cx);
+                crate::quit::quit(crate::quit::QuitReason::Other, cx);
             }
             Err(err) => {
                 ask.error =
