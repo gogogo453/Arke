@@ -1,0 +1,201 @@
+# CLAUDE.md — Arke (personal fork)
+
+This repository is a **personal fork** of [Koimsurai/Arke](https://github.com/Koimsurai/Arke), a
+Windows file manager in Rust (GPUI). It is built and used only by its owners. There is no
+compatibility goal with upstream releases, upstream's update channel or upstream's installer flow.
+
+- Security audit of this fork: **[SECURITY_AUDIT.md](SECURITY_AUDIT.md)**. Read it before touching
+  networking, updates, file operations or remote (SFTP/WebDAV) code.
+- Upstream's contributor guide still applies to code style and tooling: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Standing rules for this fork
+
+1. **No silent installs, ever.** Nothing may install, replace, swap or roll back the application
+   binary, or run an installer, without an explicit action by the user for that specific
+   version, taken right then (no "install on next quit", no "install when idle").
+2. **No forced or background version changes.** The running version changes only when the user
+   builds/installs a new build themselves, or (if an updater is ever re-added) clicks an explicit
+   "Install version X" button after seeing what X is and where it comes from.
+3. **No automatic network traffic for updates.** Any future update check must be opt-in, visible
+   and user-initiated, or at the very least clearly disclosed and switchable off. It must never
+   download executables in the background.
+4. **Trust only our own key and repository.** Never point an updater at upstream's releases or
+   trust upstream's signing key.
+5. Keep `SECURITY_AUDIT.md` up to date when a finding is fixed or a new risk is introduced.
+
+## Build & test (Windows)
+
+- Build: `cargo build --release` (the binary is `target/release/arke.exe`). A plain cargo build
+  leaves `ARKE_RELEASES_REPO` empty. Since the update mechanism was removed, that variable only
+  decides where "Report a problem" / "Suggest an idea" open a GitHub issue form (§ "What remains").
+- `cargo xtask build` (upstream's packaging) still works and still reads `repo` from
+  `release.toml` (`Koimsurai/Arke`). It no longer affects updates, only the issue-form links.
+- Tests: `cargo test -p arke-app` (large GPUI build). The `arke-remote` crate's tests alone need
+  `--features arke-core/test-support` (normally unified in by the app):
+  `cargo test -p arke-remote --features arke-core/test-support`.
+- CI runs the app tests with `cargo nextest` (one process per test). Under plain `cargo test`,
+  about 90 GPUI tests fail because they share process-wide globals, and they pass when run alone
+  (`<test exe> --exact <name>`). Use nextest, or rerun failures one by one, before calling a
+  failure real. `platform::windows::shortcut_tests::a_shortcut_to_a_server_is_read` needs a
+  reachable network path and fails on machines without one.
+- Lint like CI: `cargo lint` (alias for `clippy --workspace --all-targets -- -D warnings`) and
+  `cargo fmt --check`.
+- Tests marked `#[ignore]` that use the **real Recycle Bin** can permanently evict your oldest bin
+  items if the bin is full. Don't run `--ignored` on a machine whose bin you care about.
+
+---
+
+## Removal of the auto-update and silent-install mechanism (SECURITY_AUDIT.md M1)
+
+### Why
+
+Audit finding **M1**: release builds made with the project's tooling checked
+`api.github.com/repos/Koimsurai/Arke/releases` about once an hour (auto-update was **on by
+default**). They downloaded new versions in the background and **installed them silently** at the
+next quit or idle moment. The new exe was swapped in, or the Inno Setup installer was run with
+`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`, with no prompt. Even the manual "Download and update"
+button ran the installer silently. The only trust root was **upstream's minisign key**, so a fork
+build would have silently replaced itself with upstream's binary.
+
+For a personal fork that we build ourselves, all of this is unwanted: it changes the running
+version without consent, trusts a third party's key, and makes background network requests. It is
+removed rather than reconfigured. The original code stays available in git history (last commit
+with it: see "Restoring" below).
+
+### What is removed
+
+| Component | What it did | Action |
+|---|---|---|
+| `crates/app/src/update_quiet.rs` | "Quiet updates": background download (resume, retries 1/10/60 min, metered-connection check), then **silent install** when Arke quits, when Windows shuts down, 1 minute after the last window closes, or after 1 idle minute in the background. "Restart now" flow. | **Deleted.** The generic quit plumbing it hosted (`QuitReason`, `quit`, `quit_now`, `quit_noted`, `note_quit`, `ops_running`) moved to `crates/app/src/quit.rs`, with the install-on-quit/idle parts dropped. |
+| `crates/app/src/update.rs` (network/install parts) | Release check (GitHub REST API, then the `releases.atom` fallback), channel logic (stable/rc/nightly), release picking per arch/kind, resumable download into `%LOCALAPPDATA%\Arke\updates`, `.minisig` and `.sha256` checks, `install`/`swap_in` (exe → `.old`, `.new` → exe), tarball extraction, `restart`, `run_setup` (silent installer), `watch_setup`, `roll_back`, `UpdateState` global, hourly `auto_check`, the signed release-notes fetch. | **Deleted.** What remains of the module was renamed `crates/app/src/install_info.rs` (see "What remains"). |
+| `crates/app/src/update_route.rs` | User-configurable mirror prefix or HTTP proxy for update downloads, with fallback to GitHub. | **Deleted.** |
+| `crates/app/src/update_sig.rs` | Minisign verification of downloads and notes against the built-in upstream key `RWTaWSr3…` (trusted comment binds file name and version). | **Deleted**, along with the `minisign-verify` (and dev `minisign`) dependency of `arke-app`, and `minisign-verify` from the workspace `Cargo.toml`/`Cargo.lock`. `minisign` stays for `tools/xtask`. |
+| `crates/app/src/platform/http.rs`, `platform/linux/http.rs`, `platform/unported.rs` `http` stub | HTTPS GET helpers (WinHTTP; ureq on Linux) used **only** by the updater. | **Deleted.** The `arke-platform` crate's own HTTP code is left in place but unused by the app (WebDAV has its own transport in `arke-remote`). |
+| After-update restart handoff (`--after-update` argument, `mark_just_updated`, `wait_for_previous`, the start-location override after an update, `clean_up_old` of `arke.exe.old`) | Let the new exe wait for the old one, restore tabs, and clean up the swapped-out binary. | **Deleted.** Start location is now always the user's setting. `--after-update [pid]` is still *accepted and ignored* (`cli::AFTER_UPDATE_ARG`) so an installer run with `/LAUNCH`, or an old taskbar pin, isn't taken for a folder; a pid of 0 still marks a start from Setup. |
+| Localized changelog download (`whats_new::fetch_localized_changelog`) | Fetched `arke-<ver>-changelog.<lang>.md(.minisig)` from GitHub for the What's new page. | **Deleted.** What's new shows the changelog compiled into the exe (unchanged). |
+| What's new "available update" view | Showed the notes of a found-but-not-installed release. | **Deleted.** |
+| Settings › About › Updates UI (`workspace/update_page.rs`) | Channel picker, "Update automatically" toggle, "Check now", "Download and update", "Restart now", download-route row and its text box, sidebar "Restart to update" badge, rail dot, corner "update available" notice card, tray "update available" item, welcome-tip suppression while an update was pending. | **Deleted.** The About › Updates card now only states that this build never checks for, downloads or installs updates (`update.removed`). `open_url` and the plain `button` helper moved to `crates/app/src/workspace/links.rs`. The tray's `TrayCommand::Update` arm is a no-op and `set_update` is never called, so the item never appears (the generic slot stays in the `arke-platform` crate). |
+| Settings keys `update_auto`, `update_channel_choice`, `update_route`, `update_checked`, `update_dismissed` | Persisted updater state. | **Removed from `Settings`.** Old `settings.json` files still load: the values land among the unknown keys (`Settings::other`), are written back unchanged and read by nothing. |
+| Updater-only platform helpers in the app (`connection_metered`, `shutting_down`, `set_thread_background_priority`, `wait_for_process` re-exports; Linux/unported stubs) | Metered-connection check, shutdown detection, background download priority, waiting for the old process. | **Removed from the app.** The `arke-platform` crate keeps its implementations (unused by the app). |
+| 46 `update.*` UI strings and `whats_new.not_installed(_tag)` in `crates/app/locales/first_run.yml` | Texts of the removed UI. | **Deleted.** Kept: `update.title`, `update.desc` (What's new header), new `update.removed`. |
+| `Stores::UPDATE` redraw flag, `UpdateState`/`Quiet` globals | Redrew windows as the update state changed. | **Deleted** (bit `1 << 10` left unused). |
+
+Not removed (deliberately):
+- **`installer/arke.iss`** (Inno Setup script) and `cargo xtask build/publish` tooling. They only
+  run when *we* run them. The installer is interactive unless someone passes `/VERYSILENT`
+  themselves; Arke no longer does.
+- **`tools/xtask` signing commands** (`publish`, `sign-check`, `MINISIGN_SECRET_KEY`) and upstream's
+  `.github/workflows/release.yml`. These are build-time tooling that never ships in the exe. They
+  are needed if we ever publish our own signed releases (see below).
+- **Install-kind detection**: is this copy installed by Setup, Scoop, winget or a Linux package
+  manager? It is used by Uninstall, the bug report and the taskbar app ID. It contains no network
+  or install logic.
+
+### What remains (update-adjacent, all passive)
+
+- `crates/app/src/install_info.rs`: `installed_by_setup`, `setup_install_at`, `SETUP_UNINSTALLER`,
+  `PackageManager` (with `uninstall_command`), `package_manager`, `package_manager_for` and the
+  Linux package detection behind them. Read-only facts about the installation. (`Version`,
+  `update_command`, `repository_missing` went with the updater: only it used them.)
+- `crates/app/src/quit.rs`: `quit`, `quit_now`, `note_quit`, `ops_running`, `QuitReason`
+  (`User`, `Other`). Quitting no longer installs anything.
+- `build_info::RELEASES_REPO` (from `ARKE_RELEASES_REPO`, set by `cargo xtask build`). It is now used
+  only for the GitHub issue-form links of "Report a problem" and "Suggest an idea". Empty disables
+  those links (plain `cargo build`).
+- What's new after a version change: when *you* install a newer build, Arke shows the bundled
+  changelog once (`whats_new.rs`), or a corner "Updated to X" notice. No network.
+  (`Settings::whats_new_previewed` is still read but no longer set: only the removed
+  "available update" view set it.)
+- The `arke-platform` crate's generic HTTP clients (`windows/http.rs`, `linux/http.rs`) and tray
+  update slot: library code the app no longer calls.
+- `SOURCE_URL` link to upstream's GitHub in About (a plain link, opened only on click).
+
+### Restoring the original mechanism (not recommended)
+
+The removed code is in git history. To find the last commit that has it:
+`git log --diff-filter=D --oneline -- crates/app/src/update_quiet.rs`; the files exist in that
+commit's parent. A straight `git revert` of the removal commit would restore everything, including
+the silent install and the trust in upstream's key, so **do not do that** without first applying
+the rules at the top of this file.
+
+### Implementing our own updater from this fork's GitHub Releases (future)
+
+Requirements (non-negotiable, see "Standing rules"):
+- **User-initiated only.** A "Check for updates" button. An optional *check* (never download) at
+  startup may exist only as an explicit opt-in that defaults to off.
+- **Show before acting**: version, release notes, source URL, file size, then an explicit
+  "Download" and a separate explicit "Install and restart". No install on quit, idle or shutdown,
+  and no silent installer flags (`/VERYSILENT`, `/SILENT`, `/SUPPRESSMSGBOXES`): run Setup
+  interactively, or swap the exe only while the user waits and watches.
+- **No downgrade/rollback without asking**, and no channel switching behind the user's back.
+
+Building blocks to re-add (most can be adapted from the removed code in history):
+1. **Release source:** `https://api.github.com/repos/<our-owner>/<our-repo>/releases?per_page=30`.
+   Unauthenticated limit: 60 requests/hour/IP, so check on demand only. The `releases.atom` fallback
+   had no rate limit. Assets are `arke-<version>[-arm64].exe`, `arke-<version>[-arm64]-setup.exe`
+   and `…-linux-x86_64.tar.gz`, as named by `cargo xtask build`.
+2. **Our own signing key:** `minisign -G -W` (unencrypted, so CI can use it), the public key in a
+   new `KEYS` const (only ours), the secret key as the `MINISIGN_SECRET_KEY` repository secret.
+   `cargo xtask publish` already signs every asset with a trusted comment
+   `file:<asset> version:<ver>`. Verify **both** the signature and that the comment names the
+   requested file and version (prevents substituting an older signed build). Use
+   `minisign-verify` with `allow_legacy = false`. A `.sha256` alone is **not** an authenticity
+   check.
+3. **HTTP:** WinHTTP (system certificate store and proxy), HTTPS only, no certificate overrides.
+   The deleted `platform/http.rs` wrapper over `arke_platform::windows::http` is the template.
+4. **Download hygiene:** download to `%LOCALAPPDATA%\Arke\updates\<name>.part`, resume with Range,
+   verify the signature, rename. Before running or swapping, re-verify while holding the file open
+   with `FILE_SHARE_READ` only, so it can't be replaced between check and use (as the old
+   `check_download` did).
+5. **Install:** for an installed copy, start Setup **interactively** (no silent flags) and let the
+   user click through. For a portable exe, copy to `arke.exe.new`, then rename the running exe to
+   `.old` and `.new` into place, and keep `.old` for rollback if the new exe fails to start. Do it
+   only on the user's click, after any running file operations have finished or after asking.
+6. **Release workflow:** `.github/workflows/release.yml` is upstream's and expects upstream's
+   secrets and naming. Copy and adapt it, or run `cargo xtask build` + `cargo xtask publish`
+   locally with `GITHUB_TOKEN` and `MINISIGN_SECRET_KEY` set. Set `repo` in `release.toml` to our
+   fork.
+
+### Architectural considerations and limitations
+
+- **Running-exe replacement on Windows:** a running exe can be renamed but not overwritten or
+  deleted, hence the `.old`/`.new` dance and cleanup on the next start. An all-users install in
+  `Program Files` needs elevation (UAC) for any swap: route it through Setup instead.
+- **Arke may run without a window** (tray/background mode, resident process, shell-host and
+  thumb-host child processes, the optional `arke-indexd` service in `%ProgramFiles%\Arke`). An
+  updater must stop or restart all of them, and must update `arke-indexd` separately: it runs as
+  SYSTEM from Program Files and needs elevation.
+- **Package-manager installs** (Scoop, winget, Linux packages) must be updated by the package
+  manager. `install_info::package_manager()` detects them, and an updater must stay out of the way
+  there.
+- **Rate limits and offline use:** the GitHub API is limited per IP. Handle 403/429 and offline
+  gracefully without retry loops.
+- **Privacy:** an update check reveals the IP, `User-Agent: Arke/<version>` and timing to GitHub.
+  Disclose this next to the button.
+- **What's new** reads the changelog compiled into the exe. Notes for an *available* release must
+  come from the signed notes asset, never from the unsigned release body.
+
+---
+
+## Change log of work done in this fork (by Claude Code)
+
+### 2026-12-13
+
+1. **Security audit:** [SECURITY_AUDIT.md](SECURITY_AUDIT.md). No backdoors or telemetry found.
+   Findings M1–M3 (Medium) and L1–L5 (Low).
+2. **Fixed M2:** downloads that a move deletes the original after are checked against the listed
+   size, fail as `RemoteError::Incomplete` when short, and are flushed to disk (`sync_all`) before
+   being renamed into place. Originals are re-`stat`ed and deleted only if unchanged.
+   (`crates/remote/src/hub.rs` `download_checked`, `crates/app/src/remote_shell.rs`
+   `download_tree`/`copy_between`/`delete_copied`.)
+3. **Fixed M3:** remote moves delete only what they copied: files one by one if unchanged, then
+   folders innermost first if empty (`Remotes::remove_empty_folder`; SFTP `rmdir`, WebDAV listing +
+   `DELETE`). Changed or added items stay and are reported (`error.changed_on_server`).
+   Tests are in `crates/remote/src/live_tests.rs`, `remote_shell::tests` and `tests/remote.rs`.
+4. **Fixed M1:** removed the auto-update and silent-install mechanism as described above
+   (about 6,700 lines of updater code and its tests). New files: `install_info.rs`, `quit.rs`,
+   `workspace/links.rs`. New test `tests::whats_new::about_says_there_are_no_automatic_updates`.
+   Updater tests (`tests/quiet_update.rs`, the update tests in `update.rs` and
+   `tests/whats_new.rs`) went with the code; the install-kind tests moved to `install_info.rs`.
+5. Committed on branch `custom`: `fix(remote): keep server originals a move didn't fully copy`
+   (M2, M3), `feat!: remove the auto-update and silent-install mechanism` (M1), and these docs.
