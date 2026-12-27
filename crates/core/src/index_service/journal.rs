@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Following the change journal: choosing which roots use it, following each root, taking
 //! its events, and the gaps that force a rebuild.
 
@@ -9,7 +13,8 @@ use super::{
     GAP_BACKOFF, GAP_BACKOFF_MAX, GAP_FIRST_DELAY, GAP_REPEAT_WINDOW, REFOLLOW_WAITS, Rebuild,
     Shared, Start,
 };
-use crate::journal::{Change, Cursor, Journal, JournalEvent};
+use crate::index::RootFailure;
+use crate::journal::{Cursor, Journal, JournalEvent};
 
 /// Wait before rebuilding after a journal gap that came back `repeats` times lately.
 pub(super) fn gap_wait(repeats: usize) -> Duration {
@@ -29,7 +34,19 @@ impl Shared {
             .opts
             .roots
             .iter()
-            .map(|root| self.opts.journal.as_ref().and_then(|j| j.cursor(root)))
+            .map(|root| {
+                let journal = self.opts.journal.as_ref()?;
+                log::debug!(
+                    "global search: asking the journal position of {}",
+                    root.display()
+                );
+                let cursor = journal.cursor(root);
+                log::debug!(
+                    "global search: journal position of {}: {cursor:?}",
+                    root.display()
+                );
+                cursor
+            })
             .collect();
         *self.journaled.lock() = now.iter().map(Option::is_some).collect();
         // Silent otherwise: such a root is watched, and changes made while Arke was closed are
@@ -85,9 +102,14 @@ impl Shared {
         Start::Resume(saved)
     }
 
+    /// Whether a root is watched instead of followed through the journal. One there is no
+    /// permission for is neither: nothing of it is in the index to go stale.
     pub(super) fn has_unjournaled(&self) -> bool {
-        let journaled = self.journaled.lock();
-        journaled.len() < self.opts.roots.len() || journaled.iter().any(|j| !j)
+        let journaled = self.journaled.lock().clone();
+        (0..self.opts.roots.len()).any(|i| {
+            !journaled.get(i).copied().unwrap_or(false)
+                && self.root_failure(i) != Some(RootFailure::Denied)
+        })
     }
 
     /// Follows the journal from `cursors` (replacing current followers). Journaled roots with no
@@ -148,7 +170,11 @@ impl Shared {
         let root = self.opts.roots.get(i).cloned().unwrap_or_default();
         let weak = Arc::downgrade(self);
         let caught_up = AtomicBool::new(false);
-        journal.follow(
+        log::debug!(
+            "global search: following the journal of {} from {cursor:?}",
+            root.display()
+        );
+        let followed = journal.follow(
             &root,
             cursor,
             Box::new(move |event| {
@@ -156,7 +182,15 @@ impl Shared {
                     shared.on_journal(i, event, &caught_up);
                 }
             }),
-        )
+        );
+        log::debug!(
+            "global search: following {}: {}",
+            root.display(),
+            followed
+                .as_ref()
+                .map_or_else(ToString::to_string, |_| "started".into())
+        );
+        followed
     }
 
     /// The index service went away (stopped, or being updated): once it's back, root `i` is
@@ -191,11 +225,11 @@ impl Shared {
                     }
                 }
                 if let Some(shared) = weak.upgrade() {
-                    shared.journal_gap();
+                    shared.journal_gap(i);
                 }
             });
         if spawned.is_err() {
-            self.journal_gap();
+            self.journal_gap(i);
         }
     }
 
@@ -205,11 +239,7 @@ impl Shared {
         }
         match event {
             JournalEvent::Changed { changes, cursor } => {
-                self.enqueue(
-                    changes
-                        .into_iter()
-                        .map(|Change { path, moved_in }| (path, moved_in)),
-                );
+                self.enqueue_journal(changes);
                 // Queue first, then record the position, so a checkpoint sees pending work and
                 // the positions the drain counts as applied never cover a change not queued yet.
                 if let Some(slot) = self.latest.lock().get_mut(root) {
@@ -221,6 +251,13 @@ impl Shared {
                     *slot = true;
                 }
                 if !caught_up.swap(true, Ordering::Relaxed) {
+                    log::debug!(
+                        "global search: caught up with the journal of {}",
+                        self.opts
+                            .roots
+                            .get(root)
+                            .map_or_default(|r| r.display().to_string())
+                    );
                     self.live.fetch_add(1, Ordering::Relaxed);
                     (self.on_change)();
                 }
@@ -239,7 +276,7 @@ impl Shared {
                         .get(root)
                         .map_or_default(|r| r.display().to_string())
                 );
-                self.journal_gap();
+                self.journal_gap(root);
             }
             JournalEvent::Disconnected => {
                 if let Some(slot) = self.caught_up.lock().get_mut(root) {
@@ -260,9 +297,14 @@ impl Shared {
         }
     }
 
-    /// The journal can't be followed any more: rebuild, after a short wait, and spaced further
-    /// apart while gaps keep coming back. Until then the current index keeps serving searches.
-    fn journal_gap(self: &Arc<Self>) {
+    /// The journal of root `i` can't be followed any more: rebuild, after a short wait, and spaced
+    /// further apart while gaps keep coming back. Until then the current index keeps serving
+    /// searches. Not for a root that couldn't be listed: a rebuild wouldn't get to it either, and
+    /// it has one coming once it can be (#1499).
+    fn journal_gap(self: &Arc<Self>, i: usize) {
+        if self.root_failure(i).is_some() {
+            return;
+        }
         let now = Instant::now();
         let repeats = {
             let mut recent = self.gap_rebuilds.lock();

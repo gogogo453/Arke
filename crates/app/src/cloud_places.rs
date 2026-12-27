@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Which cloud folders This PC lists (#93): the ones File Explorer's navigation pane shows.
 //!
 //! Windows lists every Cloud Files sync root, and some providers register one per synced folder
@@ -20,6 +24,27 @@ pub(crate) struct SyncRoot {
     pub(crate) provider: String,
     pub(crate) label: String,
     pub(crate) path: PathBuf,
+}
+
+/// The sync roots as they were read one by one, each path once. One that couldn't be read costs
+/// the list only itself.
+pub(crate) fn gather<E: std::fmt::Debug>(
+    read: impl IntoIterator<Item = Result<SyncRoot, E>>,
+) -> Vec<SyncRoot> {
+    let mut out: Vec<SyncRoot> = Vec::new();
+    for root in read {
+        let root = match root {
+            Ok(root) => root,
+            Err(e) => {
+                log::warn!("a sync root could not be read: {e:?}");
+                continue;
+            }
+        };
+        if !out.iter().any(|r| r.path == root.path) {
+            out.push(root);
+        }
+    }
+    out
 }
 
 /// A folder pinned to the navigation pane: its name there and its target.
@@ -92,6 +117,19 @@ mod tests {
 
     fn labels(list: &[(String, PathBuf)]) -> Vec<&str> {
         list.iter().map(|(l, _)| l.as_str()).collect()
+    }
+
+    /// One sync program whose registration can't be read leaves the others in the list.
+    #[test]
+    fn a_root_that_fails_to_read_is_skipped_alone() {
+        let read: Vec<Result<SyncRoot, &str>> = vec![
+            Ok(root("OneDrive", "OneDrive", "/a/OneDrive")),
+            Err("access denied"),
+            Ok(root("OneDrive", "OneDrive again", "/a/OneDrive")),
+            Ok(root("Other", "Other", "/a/Other")),
+        ];
+        let kept: Vec<String> = gather(read).into_iter().map(|r| r.label).collect();
+        assert_eq!(kept, ["OneDrive", "Other"]);
     }
 
     #[test]

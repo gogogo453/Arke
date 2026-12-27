@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Ejects removable drives, same as "Safely Remove Hardware" in the taskbar.
 //!
 //! Drive letter -> disk device (matched by `IOCTL_STORAGE_GET_DEVICE_NUMBER` against the
@@ -5,16 +9,20 @@
 //! `CM_Request_Device_EjectW`. If a program still has files open, Windows vetoes and names
 //! it; Arke reports that and never forces the eject.
 //!
-//! Optical drives (`DRIVE_CDROM`) are different, as in File Explorer: Eject opens the tray or
-//! releases the image (lock, dismount, allow removal, eject the media), it doesn't remove the
-//! device. Asking Plug and Play to remove a virtual drive's SCSI adapter is vetoed (#637). When
-//! the media can't be ejected that way (a standard user can't open a mounted image's volume),
-//! the shell's own `eject` verb runs on the drive, as in File Explorer; it runs in the menu host
-//! (`eject_with_shell_verb`), since the drive's context menu loads third-party extensions. Only
-//! when the host isn't there does it fall back to the device request.
+//! Optical drives (`DRIVE_CDROM`) with a disc are different, as in File Explorer: Eject opens the
+//! tray (lock, dismount, allow removal, eject the media), it doesn't remove the device. Asking
+//! Plug and Play to remove a virtual drive's SCSI adapter is vetoed (#637). When the media can't
+//! be ejected that way, the shell's own `eject` verb runs on the drive, as in File Explorer; it
+//! runs in the menu host (`eject_with_shell_verb`), since the drive's context menu loads
+//! third-party extensions. Only when the host isn't there does it fall back to the device request.
 //!
-//! A mounted VHD or VHDX is a fixed drive whose disk reports `BusTypeFileBackedVirtual`; it has
-//! no device to remove either, so Eject runs the same shell verb, which detaches it (#1326).
+//! A file mounted as a disk reports `BusTypeFileBackedVirtual`: a VHD or VHDX as a fixed drive, an
+//! ISO as an optical one. It has no device to remove, so Eject runs the same shell verb at once,
+//! which detaches it (#1326). The media steps must not run on an ISO: they all report success, yet
+//! the image stays attached, and opening the same file again fails (#1622).
+//!
+//! Nor may they run on a disc that programs write files to: File Explorer closes its session
+//! before the tray opens, which is part of the shell verb, not of ejecting the media (#1678).
 
 use crate::error::EjectError;
 use std::path::Path;
@@ -29,28 +37,32 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
 use windows::Win32::Foundation::{GENERIC_READ, HANDLE, HWND};
 use windows::Win32::Storage::FileSystem::{
     BusType1394, BusTypeFileBackedVirtual, BusTypeMmc, BusTypeSd, BusTypeUsb, CreateFileW,
-    FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDriveTypeW, OPEN_EXISTING,
-    STORAGE_BUS_TYPE,
+    FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDriveTypeW,
+    GetVolumeInformationW, OPEN_EXISTING, STORAGE_BUS_TYPE,
 };
 use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::System::Ioctl::{
-    DEVICE_SEEK_PENALTY_DESCRIPTOR, FSCTL_DISMOUNT_VOLUME, FSCTL_LOCK_VOLUME,
-    GUID_DEVINTERFACE_CDROM, GUID_DEVINTERFACE_DISK, IOCTL_STORAGE_EJECT_MEDIA,
-    IOCTL_STORAGE_GET_DEVICE_NUMBER, IOCTL_STORAGE_MEDIA_REMOVAL, IOCTL_STORAGE_QUERY_PROPERTY,
-    PREVENT_MEDIA_REMOVAL, PropertyStandardQuery, STORAGE_DEVICE_DESCRIPTOR, STORAGE_DEVICE_NUMBER,
-    STORAGE_PROPERTY_QUERY, StorageDeviceProperty, StorageDeviceSeekPenaltyProperty,
+    FSCTL_DISMOUNT_VOLUME, FSCTL_LOCK_VOLUME, GUID_DEVINTERFACE_CDROM, GUID_DEVINTERFACE_DISK,
+    IOCTL_STORAGE_EJECT_MEDIA, IOCTL_STORAGE_GET_DEVICE_NUMBER, IOCTL_STORAGE_MEDIA_REMOVAL,
+    IOCTL_STORAGE_QUERY_PROPERTY, PREVENT_MEDIA_REMOVAL, PropertyStandardQuery,
+    STORAGE_DEVICE_DESCRIPTOR, STORAGE_DEVICE_NUMBER, STORAGE_PROPERTY_QUERY,
+    StorageDeviceProperty,
 };
 use windows::Win32::System::Ole::OleInitialize;
 use windows::Win32::UI::Shell::{
-    CMF_NORMAL, CMINVOKECOMMANDINFO, IContextMenu, SEE_MASK_INVOKEIDLIST, SEE_MASK_NOASYNC,
-    SHELLEXECUTEINFOW, ShellExecuteExW,
+    CMF_DEFAULTONLY, CMF_NORMAL, CMINVOKECOMMANDINFO, IContextMenu, SEE_MASK_INVOKEIDLIST,
+    SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW,
 };
-use windows::Win32::UI::WindowsAndMessaging::{CreatePopupMenu, DestroyMenu, SW_SHOWNORMAL};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreatePopupMenu, DestroyMenu, GET_MENU_DEFAULT_ITEM_FLAGS, GetMenuDefaultItem, SW_SHOWNORMAL,
+};
 use windows::core::{Owned, PCSTR, PCWSTR};
 
 use crate::error::PlatformError;
 use crate::windows::shell_drop::{pump_forever, ui_object_of};
 
+/// `FILE_READ_ONLY_VOLUME`, of a volume's flags.
+const FILE_READ_ONLY_VOLUME: u32 = 0x0008_0000;
 const DRIVE_REMOVABLE: u32 = 2;
 const DRIVE_FIXED: u32 = 3;
 const DRIVE_CDROM: u32 = 5;
@@ -109,8 +121,9 @@ fn device_number(handle: &Handle) -> Option<STORAGE_DEVICE_NUMBER> {
 }
 
 /// The bus the volume's disk sits on, from the storage device descriptor
-/// (`BusTypeFileBackedVirtual` for a mounted VHD). One query on the open volume, no admin rights;
-/// `None` when the device doesn't say. Also read for the report's disks (`diagnostics.rs`).
+/// (`BusTypeFileBackedVirtual` for a mounted VHD or ISO). One query on the open volume, no admin
+/// rights; `None` when the device doesn't say. Also read for the report's disks
+/// (`diagnostics.rs`).
 pub(crate) fn bus_type(handle: &Handle) -> Option<STORAGE_BUS_TYPE> {
     let query = STORAGE_PROPERTY_QUERY {
         PropertyId: StorageDeviceProperty,
@@ -145,44 +158,14 @@ pub(crate) fn bus_type(handle: &Handle) -> Option<STORAGE_BUS_TYPE> {
 }
 
 /// External bus (USB, 1394, SD/MMC). Explorer offers Eject for fixed disks on these too.
-fn is_external_bus(bus: STORAGE_BUS_TYPE) -> bool {
+pub(crate) fn is_external_bus(bus: STORAGE_BUS_TYPE) -> bool {
     [BusTypeUsb, BusType1394, BusTypeSd, BusTypeMmc].contains(&bus)
 }
 
-/// The bus a mounted VHD or VHDX reports. File Explorer offers Eject on it (it detaches the
-/// disk), though the volume is a fixed drive.
+/// The bus a mounted VHD, VHDX or ISO reports. File Explorer offers Eject on it (it detaches the
+/// disk), though a VHD's volume is a fixed drive.
 fn is_virtual_disk_bus(bus: STORAGE_BUS_TYPE) -> bool {
     bus == BusTypeFileBackedVirtual
-}
-
-/// Whether the drive is a spinning disk (reading two places at once makes it seek back and forth).
-/// Unknown counts as not. Needs no admin rights; a query of a few microseconds.
-pub fn seeks(root: &Path) -> bool {
-    let Some(handle) = letter(root).and_then(|c| open(&format!(r"\\.\{c}:"))) else {
-        return false;
-    };
-    let query = STORAGE_PROPERTY_QUERY {
-        PropertyId: StorageDeviceSeekPenaltyProperty,
-        QueryType: PropertyStandardQuery,
-        ..STORAGE_PROPERTY_QUERY::default()
-    };
-    let mut desc = DEVICE_SEEK_PENALTY_DESCRIPTOR::default();
-    let mut returned = 0u32;
-    // SAFETY: input and output buffers are valid for the call with correct sizes; synchronous.
-    let ok = unsafe {
-        DeviceIoControl(
-            *handle.0,
-            IOCTL_STORAGE_QUERY_PROPERTY,
-            Some((&raw const query).cast()),
-            size_of::<STORAGE_PROPERTY_QUERY>() as u32,
-            Some((&raw mut desc).cast()),
-            size_of::<DEVICE_SEEK_PENALTY_DESCRIPTOR>() as u32,
-            Some(&raw mut returned),
-            None,
-        )
-    }
-    .is_ok();
-    ok && returned as usize >= size_of::<DEVICE_SEEK_PENALTY_DESCRIPTOR>() && desc.IncursSeekPenalty
 }
 
 /// Whether a fixed drive on `bus` can be ejected: a disk on an external bus or a mounted VHD.
@@ -302,26 +285,73 @@ fn disk_devinst(number: &STORAGE_DEVICE_NUMBER) -> Option<u32> {
 /// How a drive of this `GetDriveType` kind is ejected.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 enum EjectPlan {
-    /// Optical: eject the media, as Explorer does; the device stays.
+    /// Optical with a disc: eject the media, as Explorer does; the device stays.
     Media,
-    /// A mounted VHD or VHDX: the shell's `eject` verb detaches it, as in File Explorer. It has
-    /// no device to remove (#1326). The verb returns once started, and it may first ask for
-    /// administrator rights (a disk an administrator attached), so the drive is only ejected
-    /// once its letter is gone ([`wait_gone`]).
+    /// A mounted VHD, VHDX or ISO: the shell's `eject` verb detaches it, as in File Explorer. It
+    /// has no device to remove (#1326), and ejecting an ISO's media leaves the image attached
+    /// (#1622). The verb returns once started, and it may first ask for administrator rights (a
+    /// disk an administrator attached), so the drive is only ejected once its letter is gone
+    /// ([`wait_gone`]).
     Shell,
+    /// A disc formatted "like a USB flash drive", which programs write files to: the shell's
+    /// `eject` verb too. File Explorer closes the disc's session first, which makes what was
+    /// written readable elsewhere, and only then opens the tray; ejecting the media alone leaves
+    /// the disc unfinished (#1678). That can take minutes, so the drive is only ejected once the
+    /// disc is out.
+    WritableDisc,
     /// Everything else: ask Plug and Play to remove the device.
     Device,
 }
 
-/// `virtual_disk`: the drive is fixed and its disk is file-backed (a mounted VHD or VHDX).
-fn eject_plan(drive_type: u32, virtual_disk: bool) -> EjectPlan {
-    if drive_type == DRIVE_CDROM {
-        EjectPlan::Media
-    } else if drive_type == DRIVE_FIXED && virtual_disk {
+/// Whether the disc in drive `c` can be written to as files are: it has a file system that isn't
+/// read-only. A blank disc has none, and a finished one, or a film, is read-only.
+fn is_writable(c: char) -> bool {
+    let root = wide(format!("{c}:\\"));
+    let mut flags = 0;
+    // SAFETY: root is NUL-terminated and flags writable for the call.
+    unsafe {
+        GetVolumeInformationW(
+            PCWSTR(root.as_ptr()),
+            None,
+            None,
+            None,
+            Some(&raw mut flags),
+            None,
+        )
+    }
+    .is_ok_and(|()| flags & FILE_READ_ONLY_VOLUME == 0)
+}
+
+/// Whether drive `c` holds a disc with a file system.
+fn holds_disc(c: char) -> bool {
+    let root = wide(format!("{c}:\\"));
+    // SAFETY: root is NUL-terminated.
+    unsafe { GetVolumeInformationW(PCWSTR(root.as_ptr()), None, None, None, None, None) }.is_ok()
+}
+
+/// `virtual_disk`: the drive is a file mounted as a disk ([`is_virtual_disk`]). `writable_disc`:
+/// asked of an optical drive alone, whether its disc can be written to ([`is_writable`]).
+fn eject_plan(
+    drive_type: u32,
+    virtual_disk: bool,
+    writable_disc: impl FnOnce() -> bool,
+) -> EjectPlan {
+    if virtual_disk && matches!(drive_type, DRIVE_FIXED | DRIVE_CDROM) {
         EjectPlan::Shell
+    } else if drive_type == DRIVE_CDROM && writable_disc() {
+        EjectPlan::WritableDisc
+    } else if drive_type == DRIVE_CDROM {
+        EjectPlan::Media
     } else {
         EjectPlan::Device
     }
+}
+
+/// Whether a drive of this `GetDriveType` kind is a file mounted as a disk. `bus` reads its bus,
+/// and is asked only where it matters.
+fn is_virtual_disk(drive_type: u32, bus: impl FnOnce() -> Option<STORAGE_BUS_TYPE>) -> bool {
+    // A mounted VHD is a fixed drive and a mounted ISO an optical one; no other kind can be either.
+    matches!(drive_type, DRIVE_FIXED | DRIVE_CDROM) && bus().is_some_and(is_virtual_disk_bus)
 }
 
 /// The steps of ejecting media from a volume, in the order Windows documents ("Ejecting
@@ -395,8 +425,8 @@ impl MediaVolume for OpenVolume {
     }
 }
 
-/// Ejects the disc (or releases the image) in optical drive `c`. Read access is enough on an
-/// optical volume.
+/// Ejects the disc in optical drive `c`; not for a mounted image ([`EjectPlan::Shell`]). Read
+/// access is enough on an optical volume.
 fn eject_media(c: char) -> bool {
     let name = wide(format!(r"\\.\{c}:"));
     // SAFETY: name is NUL-terminated and outlives the call.
@@ -431,7 +461,7 @@ enum Step {
 }
 
 /// Decides how a drive of `plan` is ejected. Optical: the media first, then the shell's `eject`
-/// verb (`None`: no menu host to run it, so the device request); a mounted VHD: the verb alone;
+/// verb (`None`: no menu host to run it, so the device request); a mounted image: the verb alone;
 /// the rest: the device, with neither tried.
 fn decide(
     plan: EjectPlan,
@@ -451,9 +481,11 @@ fn decide(
     }
 }
 
-/// How long a mounted VHD may take to go after the shell's verb started: long enough to answer
+/// How long a mounted image may take to go after the shell's verb started: long enough to answer
 /// an administrator prompt.
 const VERB_WAIT: std::time::Duration = std::time::Duration::from_mins(1);
+/// How long closing a writable disc's session may take after that.
+const SESSION_WAIT: std::time::Duration = std::time::Duration::from_mins(10);
 /// How often the drive letters are read meanwhile.
 const VERB_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 
@@ -499,6 +531,22 @@ pub fn eject_with_shell_verb(root: std::path::PathBuf) -> Result<(), PlatformErr
 pub fn run_shell_verb(root: std::path::PathBuf, verb: String) -> Result<(), PlatformError> {
     // The verb goes to the shell as an ANSI string; a NUL in it can't be one.
     let verb = std::ffi::CString::new(verb).map_err(|_nul| PlatformError::Unsupported)?;
+    on_verb_thread(move || invoke_verb(&root, &verb))
+}
+
+/// What a double-click on the disc drive at `root` does in File Explorer, when that isn't opening
+/// it (#2316): the drive's default command, run when it is another than browsing the disc (the
+/// AutoRun program an `autorun.inf` names). `false` when the default is to open the drive, which
+/// the caller then does itself. Under the same host-only rules as [`eject_with_shell_verb`].
+pub fn run_drive_default(root: std::path::PathBuf) -> Result<bool, PlatformError> {
+    on_verb_thread(move || invoke_default_unless_open(&root))
+}
+
+/// Runs `work` on a thread of its own, initialized for OLE and pumping messages afterwards for
+/// whatever the shell started on it, and returns its result.
+fn on_verb_thread<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, PlatformError> + Send + 'static,
+) -> Result<T, PlatformError> {
     let (done, result) = flume::bounded(1);
     std::thread::Builder::new()
         .name("shell-verb".into())
@@ -509,12 +557,51 @@ pub fn run_shell_verb(root: std::path::PathBuf, verb: String) -> Result<(), Plat
                 let _ = done.send(Err(err.into()));
                 return;
             }
-            let _ = done.send(invoke_verb(&root, &verb));
+            let _ = done.send(work());
             pump_forever();
         })?;
     result
         .recv()
         .map_err(|_hung_up| PlatformError::MenuThreadNoReply)?
+}
+
+/// The canonical verbs of a drive's commands that browse it: a default among them is left to
+/// Arke, which opens the drive itself.
+const BROWSE_VERBS: [&str; 5] = ["open", "explore", "opennewwindow", "opennewtab", "find"];
+
+fn invoke_default_unless_open(root: &Path) -> Result<bool, PlatformError> {
+    let menu = ui_object_of::<IContextMenu>(root, HWND::default())?;
+    // SAFETY: creates an empty popup menu; destroyed below.
+    let hmenu = unsafe { CreatePopupMenu() }?;
+    let result = (|| {
+        // SAFETY: hmenu is valid; command IDs range over 1..=0x7FFF.
+        unsafe { menu.QueryContextMenu(hmenu, 0, 1, 0x7FFF, CMF_DEFAULTONLY) }.ok()?;
+        // SAFETY: hmenu is valid. The command's ID, not its position; -1 when there is none.
+        let id = unsafe { GetMenuDefaultItem(hmenu, 0, GET_MENU_DEFAULT_ITEM_FLAGS(0)) };
+        if id == u32::MAX || id == 0 {
+            return Ok(false);
+        }
+        let verb = crate::windows::menu::item_verb(&menu, id).unwrap_or_default();
+        if BROWSE_VERBS.iter().any(|b| verb.eq_ignore_ascii_case(b)) {
+            return Ok(false);
+        }
+        log::info!("disc drive's default command run: {verb:?}");
+        // MAKEINTRESOURCE: the offset of the command (IDs start at 1 in QueryContextMenu).
+        let offset = (id - 1) as usize;
+        let info = CMINVOKECOMMANDINFO {
+            cbSize: size_of::<CMINVOKECOMMANDINFO>() as u32,
+            lpVerb: PCSTR(offset as *const u8),
+            nShow: SW_SHOWNORMAL.0,
+            ..Default::default()
+        };
+        // SAFETY: info is fully initialized with its cbSize; the verb is an offset, not a pointer.
+        unsafe { menu.InvokeCommand(&raw const info) }?;
+        Ok(true)
+    })();
+    // Ignored: it fails only for a menu that is already gone.
+    // SAFETY: hmenu was created above and not yet destroyed.
+    let _ = unsafe { DestroyMenu(hmenu) };
+    result
 }
 
 fn invoke_verb(root: &Path, verb: &std::ffi::CStr) -> Result<(), PlatformError> {
@@ -570,7 +657,8 @@ fn execute_verb(path: &Path, verb: &std::ffi::CStr) -> windows::core::Result<()>
 
 /// Asks Windows to eject the device holding `root`. When vetoed, returns the program or
 /// device Windows names. `shell_verb` runs the shell's `eject` verb on the drive (in the menu
-/// host) for an optical drive whose media couldn't be ejected directly; `None` when it can't.
+/// host) for a mounted image and for an optical drive whose media couldn't be ejected directly;
+/// `None` when it can't.
 /// Call from a background thread: Windows first asks every program that has it open.
 pub fn eject_drive(
     root: &Path,
@@ -580,12 +668,10 @@ pub fn eject_drive(
     let path = wide(format!("{c}:\\"));
     // SAFETY: path is NUL-terminated; only queries the drive type.
     let drive_type = unsafe { GetDriveTypeW(PCWSTR(path.as_ptr())) };
-    // Only a fixed drive can be a mounted VHD; the descriptor is asked for no other.
-    let virtual_disk = drive_type == DRIVE_FIXED
-        && open(&format!(r"\\.\{c}:"))
-            .and_then(|h| bus_type(&h))
-            .is_some_and(is_virtual_disk_bus);
-    let plan = eject_plan(drive_type, virtual_disk);
+    let virtual_disk = is_virtual_disk(drive_type, || {
+        open(&format!(r"\\.\{c}:")).and_then(|h| bus_type(&h))
+    });
+    let plan = eject_plan(drive_type, virtual_disk, || is_writable(c));
     match decide(
         plan,
         || eject_media(c),
@@ -593,6 +679,13 @@ pub fn eject_drive(
     ) {
         Step::Done if plan == EjectPlan::Shell => {
             return if wait_gone(|| !drive_letter_present(c), VERB_WAIT, VERB_POLL) {
+                Ok(())
+            } else {
+                Err(EjectError::StillThere)
+            };
+        }
+        Step::Done if plan == EjectPlan::WritableDisc => {
+            return if wait_gone(|| !holds_disc(c), SESSION_WAIT, VERB_POLL) {
                 Ok(())
             } else {
                 Err(EjectError::StillThere)
@@ -645,17 +738,63 @@ mod tests {
 
     #[test]
     fn optical_drives_eject_media_and_the_rest_the_device() {
-        assert_eq!(eject_plan(DRIVE_CDROM, false), EjectPlan::Media);
-        assert_eq!(eject_plan(DRIVE_REMOVABLE, false), EjectPlan::Device);
-        assert_eq!(eject_plan(DRIVE_FIXED, false), EjectPlan::Device);
-        assert_eq!(eject_plan(0, false), EjectPlan::Device);
+        let plan = |drive_type| eject_plan(drive_type, false, || false);
+        assert_eq!(plan(DRIVE_CDROM), EjectPlan::Media);
+        assert_eq!(plan(DRIVE_REMOVABLE), EjectPlan::Device);
+        assert_eq!(plan(DRIVE_FIXED), EjectPlan::Device);
+        assert_eq!(plan(0), EjectPlan::Device);
     }
 
     #[test]
     fn a_mounted_vhd_is_ejected_by_the_shell_verb() {
-        assert_eq!(eject_plan(DRIVE_FIXED, true), EjectPlan::Shell);
-        // Only a fixed drive can be one.
-        assert_eq!(eject_plan(DRIVE_REMOVABLE, true), EjectPlan::Device);
+        assert_eq!(eject_plan(DRIVE_FIXED, true, || false), EjectPlan::Shell);
+        // Only a fixed or an optical drive can be one.
+        assert_eq!(
+            eject_plan(DRIVE_REMOVABLE, true, || false),
+            EjectPlan::Device
+        );
+    }
+
+    /// #1678: a disc programs write files to isn't just ejected: the shell's verb finishes it
+    /// first. Its media is never ejected past that, even when the verb can't run.
+    #[test]
+    fn a_writable_disc_is_finished_before_it_comes_out() {
+        let disc = eject_plan(DRIVE_CDROM, false, || true);
+        assert_eq!(disc, EjectPlan::WritableDisc);
+        for verb in [Some(Ok(())), Some(Err("busy".to_owned())), None] {
+            let _ = decide(disc, || panic!("its media was ejected unfinished"), || verb);
+        }
+        // Only an optical drive is asked about its disc, and an image isn't one.
+        let asked = || -> bool { panic!("not an optical drive with a disc") };
+        assert_eq!(eject_plan(DRIVE_REMOVABLE, false, asked), EjectPlan::Device);
+        assert_eq!(eject_plan(DRIVE_CDROM, true, asked), EjectPlan::Shell);
+    }
+
+    /// The system drive can be written to; a drive letter nothing has holds no disc.
+    #[test]
+    fn a_volume_says_whether_it_can_be_written_to() {
+        let system = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        let c = system.chars().next().unwrap();
+        assert!(is_writable(c) && holds_disc(c));
+        if let Some(free) = ('D'..='Z').find(|c| !drive_letter_present(*c)) {
+            assert!(!is_writable(free) && !holds_disc(free), "{free}");
+        }
+    }
+
+    /// #1622: ejecting the media of a mounted ISO reports success but leaves the image attached,
+    /// and the same file can't be opened again. The shell's verb detaches it. A drive with a real
+    /// disc, or an emulated one on another bus, still ejects its media.
+    #[test]
+    fn a_mounted_iso_is_ejected_by_the_shell_verb() {
+        let plan =
+            |drive_type, bus| eject_plan(drive_type, is_virtual_disk(drive_type, || bus), || false);
+        assert_eq!(
+            plan(DRIVE_CDROM, Some(BusTypeFileBackedVirtual)),
+            EjectPlan::Shell
+        );
+        assert_eq!(plan(DRIVE_CDROM, Some(BusTypeSata)), EjectPlan::Media);
+        assert_eq!(plan(DRIVE_CDROM, Some(BusTypeUsb)), EjectPlan::Media);
+        assert_eq!(plan(DRIVE_CDROM, None), EjectPlan::Media, "bus unknown");
     }
 
     #[test]
@@ -729,7 +868,7 @@ mod tests {
             decide(optical, || true, || panic!("verb must not run")),
             Step::Done
         );
-        // Media refused (standard user, mounted image): the verb decides.
+        // Media refused: the verb decides.
         assert_eq!(decide(optical, || false, || Some(Ok(()))), Step::Done);
         assert_eq!(
             decide(optical, || false, || Some(Err("busy".into()))),

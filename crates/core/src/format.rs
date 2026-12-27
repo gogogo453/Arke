@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Display formatting: file sizes, counts, type labels and hex.
 
 use std::collections::{HashMap, HashSet};
@@ -136,6 +140,10 @@ pub fn type_label(entry: &Entry) -> String {
         EntryKind::Dir => return t!("type.folder").into_owned(),
         EntryKind::Link { is_dir: true } => return t!("type.folder_link").into_owned(),
         _ => {}
+    }
+    // Go's text files, whose `.mod` Windows may call a video (#1607).
+    if crate::filetype::is_go_module_file(&entry.name) {
+        return t!("type.text").into_owned();
     }
     let ext = entry.extension();
     if ext.is_empty() {

@@ -108,6 +108,10 @@ Not removed (deliberately):
   "available update" view set it.)
 - The `arke-platform` crate's generic HTTP clients (`windows/http.rs`, `linux/http.rs`) and tray
   update slot: library code the app no longer calls.
+- `platform::takeover::give_back_on_quit`: a portable copy that opens folders for Explorer hands them
+  back when it quits (upstream feature, not an update step; upstream's update-specific branch is out).
+- The installer (`installer/arke.iss`, upstream's) sets a running exe aside as `arke.exe.kept`. The
+  app no longer cleans that up on start (upstream's updater did); the next Setup or uninstall does.
 - `SOURCE_URL` link to upstream's GitHub in About (a plain link, opened only on click).
 
 ### Restoring the original mechanism (not recommended)
@@ -199,3 +203,29 @@ Building blocks to re-add (most can be adapted from the removed code in history)
    `tests/whats_new.rs`) went with the code; the install-kind tests moved to `install_info.rs`.
 5. Committed on branch `custom`: `fix(remote): keep server originals a move didn't fully copy`
    (M2, M3), `feat!: remove the auto-update and silent-install mechanism` (M1), and these docs.
+
+### 2026-12-27 — merged upstream 0.15.1 (`main` @ `cbfdc017`) into `custom`
+
+1. **Updater kept out.** The updater files upstream changed stay deleted (`update*.rs`,
+   `platform/http.rs`, `platform/linux/http.rs`, `workspace/update_page.rs`,
+   `tests/quiet_update.rs`). New updater hooks were left out of otherwise merged code: starting again
+   after an update landed (`landed_while_resident`, `replaced_program`), waiting for an administrator
+   install (`admin_setup_running`, `elevation_declined`), a second start told to stay for an update
+   (`STAYS_FOR_UPDATE`/`Answer::Stays`), the update card, dot and restart badge, What's new for an
+   available release (`Mode::Available`), the `update_*` settings and the `update.*` strings
+   (`first_run.yml` keeps only `update.title`, `update.desc`, `update.removed`, now also in
+   vi/it/pl/uk/sk/cs).
+2. **M2/M3 protection extended** to what upstream added: FTP servers, phones (MTP) and moves from a
+   server into a ZIP (`remote_shell/archive_ops.rs`). `Remotes::download_checked` takes the date,
+   the expected size and `durable`; `RemoteError::Incomplete` is upstream's unit variant.
+   `remote_shell::Copied` records what a move copied, and `delete_copied` deletes only that.
+3. **`tools/xtask` tests follow the removal:** they now assert that no update key is built into Arke
+   and that signing or `sign-check` stops without one (so `cargo xtask publish` can't sign until we
+   add our own key). `i18n/from_files.tsv` lost the entries of removed strings.
+4. **Tests:** all pass except ones that depend on the machine, in crates identical to upstream:
+   `arke-core` `a_process_started_meanwhile_…` and `system_libarchive_keeps_unicode_names` (Windows 10's
+   libarchive has no built-in xz), `arke-indexd` `the_process_runs_as_background_work`, four
+   `arke-platform` recycle tests that time out waiting on Windows, and the network shortcut test above.
+5. **When merging again:** a new caller of `remotes.delete` after a copy is the thing to look for
+   (it must go through `delete_copied`), and so is any new use of a deleted updater module. Keep
+   `main` identical to upstream; resolve only on `custom`.

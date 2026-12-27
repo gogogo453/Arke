@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Operation center in the top bar: a progress ring button that shows while file operations run or
 //! just finished, opening a list. State lives in `op_center.rs` (global, shared by all tabs); this
 //! only draws.
@@ -24,7 +28,7 @@ use crate::workspace::TooltipBelowExt as _;
 
 /// As wide as the toasts, so a running job's status line fits beside its Cancel button.
 fn panel_w() -> gpui::Pixels {
-    crate::theme::scaled_px(360.)
+    crate::theme::width_for_text(360.)
 }
 fn panel_max_h() -> gpui::Pixels {
     crate::theme::scaled_px(440.)
@@ -114,8 +118,8 @@ struct Row {
     admin: Option<crate::op_center::AdminAsk>,
     /// A job that failed on several items: the list of every one, and whether it is open.
     failures: Option<crate::shell::FailureList>,
-    /// Waiting in the queue.
-    queued: bool,
+    /// Waiting in the queue, or for the user's answer: nothing is done yet.
+    waits: bool,
     /// Its card offers Pause, or Resume while `true` ([`crate::op_center::Job::can_pause`]).
     pause: Option<bool>,
 }
@@ -190,12 +194,28 @@ impl Explorer {
         true
     }
 
-    /// Top bar button plus its open list; takes no space when there are no jobs.
+    /// Top bar button plus its open list, with the line a screen reader is told of the jobs
+    /// ([`crate::op_news`]); takes no space when there are no jobs.
     pub(super) fn render_op_center(
         &self,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        let button = self.op_center_and_list(window, cx)?;
+        let (turn, line) = OpCenter::news(cx).unzip();
+        Some(
+            div()
+                .id("op-news")
+                // For the line to be in: the button and the list have names of their own.
+                .role(gpui::Role::Group)
+                .flex_none()
+                .a11y_announce_each(turn.unwrap_or(0), || line)
+                .child(button)
+                .into_any_element(),
+        )
+    }
+
+    fn op_center_and_list(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let jobs = OpCenter::jobs(cx);
         if jobs.is_empty() {
             return None;
@@ -221,12 +241,9 @@ impl Explorer {
                     .filter(|id| crate::explorer::RedoStack::has(cx, *id)),
                 retry: job.retry.is_some(),
                 // Approved, it runs like any job.
-                admin: job
-                    .admin
-                    .clone()
-                    .filter(|a| a.asks() || !job.progress.approved.load(Ordering::Relaxed)),
+                admin: job.admin_shown().cloned(),
                 failures: job.failures.clone(),
-                queued: job.queued(),
+                waits: job.queued() || job.asks(),
                 pause: job.can_pause().then(|| job.paused()),
             })
             .collect();
@@ -596,10 +613,11 @@ fn job_row(ix: usize, mut row: Row, cx: &mut Context<Explorer>) -> AnyElement {
                             .rounded(theme::R_FULL)
                             .bg(theme::line())
                             .overflow_hidden()
-                            // Queued: an empty track, nothing is happening yet.
-                            .when(!row.queued, |d| {
+                            // Queued or asking: an empty track, nothing is happening yet.
+                            .when(!row.waits, |d| {
                                 d.child(
                                     div()
+                                        .debug_selector(move || format!("op-{job}-bar"))
                                         .h_full()
                                         .rounded(theme::R_FULL)
                                         // Paused: grey, standing still where it got to.
@@ -812,7 +830,7 @@ fn admin_row(
     ask: &crate::op_center::AdminAsk,
     cx: &mut Context<Explorer>,
 ) -> AnyElement {
-    let sentence = super::elevate::sentence(&ask.op);
+    let sentence = super::elevate::card_sentence(ask);
     let status = super::elevate::status(ask);
     let label = crate::a11y::item_label(&sentence, &[&status]);
     let names_item = ask.phase == crate::op_center::AdminPhase::Asking && ask.of <= 1;

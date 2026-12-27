@@ -109,6 +109,8 @@ These were checked specifically:
 ## 3. Network activity
 
 > **Update (2026-12-13):** M1 is fixed by removing the whole auto-update and silent-install mechanism (see M1 in §3 and `CLAUDE.md`). Rows N1–N5 below, and the "Updates replacing the exe" row in §4.2, describe the code *as audited*. None of that code exists any more, so the app starts no network traffic on its own.
+>
+> **Update (2026-12-27):** upstream 0.15.1 was merged. Its new updater code (choosing a version, waiting for administrator approval, an install held back for a running Arke, the "update available" page and card) was left out, and the merged code was searched for release URLs, silent installer flags and signing keys: none in `crates/`. N6 now also covers **FTP/FTPS**, again only for servers the user adds. Plain `ftp://` is unencrypted: password and files are readable on the way. This was a review of the merge, not a new audit of the 1,427 upstream commits.
 
 Complete inventory of outbound communication found in first-party code. All HTTP goes through WinHTTP (`crates/platform/src/windows/http.rs`, `crates/remote/src/http.rs`), HTTPS-only for app traffic (`https_url()`), with `User-Agent: Arke/<version>` and no other identifying headers.
 
@@ -160,6 +162,7 @@ Complete inventory of outbound communication found in first-party code. All HTTP
   - `download_tree` (server→local) uses it with the listed size and `durable` set for moves. `copy_between` (server→server) uses it with the size check.
   - Before deleting, each original is re-`stat`ed and deleted only if its size and modification time still match what was copied (`delete_copied` in `crates/app/src/remote_shell.rs`). When either listing has no modification time (WebDAV's `getlastmodified` is optional), the original is kept and reported, since a change can't be ruled out.
   - **Residual:** "more bytes than listed" is accepted on purpose, because WebDAV listings may omit `getcontentlength` (it then reads as 0). A server that omits the size therefore gets no truncation check, though the re-`stat` before deletion still applies. For server→server moves, the upload's arrival on the destination is not re-verified.
+  - **Since the 0.15.1 merge (2026-12-27)** the same checks cover moves from **FTP** servers and from **phones** (MTP, where any size mismatch counts as incomplete), and moves from a server **into a ZIP** (`crates/app/src/remote_shell/archive_ops.rs`; upstream's new code deleted the whole server original there). A phone file that has no modification time at all is compared by size alone. An FTP server without MLSD lists times to the minute (files older than about half a year to the day), so a same-size edit within that minute or day can't be seen.
   - Tests: `live_tests::a_download_short_of_its_listed_size_fails` (remote crate).
 
 #### M3 — Remote folder move deletes items added during the transfer (Medium)
@@ -174,6 +177,9 @@ Complete inventory of outbound communication found in first-party code. All HTTP
   - A cancel during the deletes keeps the remaining originals.
   - Over SFTP, if something arrives between the emptiness check and `rmdir`, the server's refusal is re-checked with a listing and reported as "kept on the server", not as an error.
   - **Residual:** WebDAV has no non-recursive delete, so there it is a listing immediately followed by `DELETE` (a window of one round trip instead of the whole transfer).
+  - **Since the 0.15.1 merge (2026-12-27)** `Remotes::remove_empty_folder` also handles FTP (`RMD`, which servers refuse for a non-empty folder) and phones. MTP has no non-recursive delete, so as with WebDAV the folder is listed right before it is deleted.
+  - **Not covered (found 2026-12-27, was there before the merge):** items *cut* on a server or phone and pasted in **another program** (Explorer). There `delete_moved` (`crates/app/src/platform/windows/remote_clip.rs`) deletes the originals with a plain `Remotes::delete` once their streams reached the end, without comparing the size read with the listed one and without re-checking the original first; a folder is deleted whole, with anything added to it meanwhile. Prefer copy for that until it is fixed.
+  - Tests (0.15.1 merge): `remote_shell::tests::a_move_from_an_ftp_server_deletes_only_what_it_copied`, `…::a_folder_moved_off_a_phone_goes_from_it`, `tests::archive_in::items_move_from_a_server_into_a_zip` (app).
   - Tests: `live_tests::only_an_empty_folder_is_removed_over_sftp` and `…_over_webdav` (remote crate); `remote_shell::tests::a_move_deletes_only_what_it_copied`, `tests::remote::a_folder_moved_from_a_server_arrives_and_leaves` (app).
 
 ### 4.2 Areas reviewed and found sound

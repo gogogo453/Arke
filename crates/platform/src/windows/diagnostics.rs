@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! What a problem report says about the system (Settings > About > Report a problem), so a
 //! reporter isn't asked the same questions again: the antivirus products, the file system filter
 //! drivers that load where antivirus filters do, and the drive letters.
@@ -171,6 +175,14 @@ pub fn drives() -> Vec<DriveReport> {
             drive(letter, provider)
         })
         .collect()
+}
+
+/// What `GetDriveTypeW` says of drive `letter` (`DRIVE_FIXED` is 3, `DRIVE_REMOTE` 4...). Only what
+/// Windows has recorded, no network or disc is touched: also for the UI thread.
+pub fn drive_type_of(letter: char) -> u32 {
+    let root = wide(format!("{letter}:\\"));
+    // SAFETY: root is a NUL-terminated "X:\" wide string; reads the recorded drive type only.
+    unsafe { GetDriveTypeW(PCWSTR(root.as_ptr())) }
 }
 
 /// What the report says about drive `letter`.

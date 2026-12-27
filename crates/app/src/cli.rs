@@ -1,10 +1,14 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The command line: the flags `arke.exe` reads, and the folder argument as the shell
 //! passes it. `lib.rs` has the usage.
 
 use std::path::PathBuf;
 
 use crate::bench::BenchMode;
-use crate::instance::{NEW_WINDOW_ARG, Page};
+use crate::instance::{NEW_WINDOW_ARG, PLACE_ARG, Page};
 use crate::{platform, text_input};
 
 /// What `--bench` asked for.
@@ -36,6 +40,8 @@ pub(crate) struct Args {
     pub(crate) restore_explorer: bool,
     /// A window of its own, not a tab in the window used last (`--new-window`)
     pub(crate) new_window: bool,
+    /// The path is a place Arke wrote itself ([`PLACE_ARG`]): not routed as a folder argument
+    pub(crate) own_place: bool,
     /// Search the whole computer for this text in the window that opens (`--search <text>`)
     pub(crate) search: Option<String>,
     /// Started by COM for the folder verbs (`-Embedding`, `platform/windows/folder_com.rs`): like
@@ -46,13 +52,13 @@ pub(crate) struct Args {
     pub(crate) from_setup: bool,
 }
 
-/// `arke --version`: prints the version (and commit) and exits, starting nothing else. What the
-/// packaging tests run to see that the program starts on a system.
 /// What the removed updater started a new version with, followed by the old process's pid (0 from
 /// the installer). Still accepted, and ignored, so an installer run with `/LAUNCH` or an old
 /// taskbar pin doesn't take it for a folder.
 pub(crate) const AFTER_UPDATE_ARG: &str = "--after-update";
 
+/// `arke --version`: prints the version (and commit) and exits, starting nothing else. What the
+/// packaging tests run to see that the program starts on a system.
 pub(crate) const VERSION_ARG: &str = "--version";
 
 /// What [`VERSION_ARG`] does: `arke 0.12.2 (1a2b3c4d)`.
@@ -90,7 +96,7 @@ fn text_args_from(it: impl Iterator<Item = std::ffi::OsString>) -> Vec<String> {
     it.map(|arg| arg.to_string_lossy().into_owned()).collect()
 }
 
-fn parse_args_from(mut it: impl Iterator<Item = std::ffi::OsString>) -> Args {
+pub(crate) fn parse_args_from(mut it: impl Iterator<Item = std::ffi::OsString>) -> Args {
     let mut args = Args {
         path: None,
         bench: None,
@@ -101,6 +107,7 @@ fn parse_args_from(mut it: impl Iterator<Item = std::ffi::OsString>) -> Args {
         page: None,
         restore_explorer: false,
         new_window: false,
+        own_place: false,
         search: None,
         embedding: false,
         from_setup: false,
@@ -126,6 +133,12 @@ fn parse_args_from(mut it: impl Iterator<Item = std::ffi::OsString>) -> Args {
             Some("--home") => {}
             Some("--restore-explorer") => args.restore_explorer = true,
             Some(NEW_WINDOW_ARG) => args.new_window = true,
+            Some(PLACE_ARG) => {
+                if let Some(place) = it.next() {
+                    args.path = Some(arke_core::site::canonical(PathBuf::from(place)));
+                    args.own_place = true;
+                }
+            }
             // Text to search for; a missing or empty one is ignored.
             Some("--search") => {
                 args.search = it
@@ -156,13 +169,14 @@ fn parse_args_from(mut it: impl Iterator<Item = std::ffi::OsString>) -> Args {
 
 /// A folder argument as the shell passes it. The registered command is `"arke.exe" "%1"`, and for a
 /// drive root `%1` ends in a backslash (`"C:\"`), which the command line rules read as an escaped
-/// quote: the argument arrives as `C:"`. The quote is the leftover of that, so it goes and the
-/// backslash comes back.
+/// quote: the argument arrives as `C:"`, with whatever came after it on the line (PowerShell's
+/// `Start-Process` leaves a space there). No path has a quote in it, so it goes with the rest, and
+/// the backslash comes back.
 #[cfg(windows)]
-fn path_arg(arg: &std::ffi::OsStr) -> PathBuf {
+pub(crate) fn path_arg(arg: &std::ffi::OsStr) -> PathBuf {
     let mut units: Vec<u16> = platform::sys::os_str_to_wide(arg);
-    if units.last() == Some(&u16::from(b'"')) {
-        units.pop();
+    if let Some(quote) = units.iter().position(|&u| u == u16::from(b'"')) {
+        units.truncate(quote);
         if units.last() != Some(&u16::from(b'\\')) {
             units.push(u16::from(b'\\'));
         }
@@ -241,6 +255,8 @@ mod arg_tests {
     fn the_shells_drive_root_argument_gets_its_backslash_back() {
         // `"arke.exe" "C:\"` arrives as `C:"`.
         assert_eq!(parse(&["C:\""]).path, Some(PathBuf::from(r"C:\")));
+        // From PowerShell's `Start-Process`, which ends the line with a space.
+        assert_eq!(parse(&["C:\" "]).path, Some(PathBuf::from(r"C:\")));
         assert_eq!(
             parse(&[r#"D:\my docs""#]).path,
             Some(PathBuf::from(r"D:\my docs\"))

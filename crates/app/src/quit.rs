@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Quitting Arke: right away, or once the running file operations are done (`finish_first.rs`).
 //!
 //! This used to live in `update_quiet.rs`, which also put a downloaded update in place as Arke

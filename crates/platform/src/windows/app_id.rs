@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Arke's identity on the taskbar: its AppUserModelID, and what a pinned window starts (#589).
 //!
 //! Without one, Windows groups and pins a window by the process it belongs to and pins that
@@ -184,6 +188,27 @@ pub fn label_window(window: WindowRef, id: &str, exe: &Path) {
     let mut labeled = LABELED.lock();
     if !labeled.contains(&hwnd) {
         labeled.push(hwnd);
+    }
+}
+
+/// Gives the notification area icon's window `hwnd` the ID Arke's name: Windows says a notification
+/// is from the program with the ID, by its Start menu shortcut, and shows the ID itself where there
+/// is none, as for a portable copy ("Koimsurai.Arke.8a9d…"). Taken off by [`forget_window`]. UI
+/// thread.
+pub(crate) fn name_notifier(hwnd: isize) {
+    if LABELED.lock().contains(&hwnd) {
+        return;
+    }
+    let result = store_of(hwnd).and_then(|store| {
+        let value = crate::windows::jumplist::string_variant(DISPLAY_NAME)
+            .ok_or_else(|| windows::core::Error::from(E_OUTOFMEMORY))?;
+        let key = PKEY_AppUserModel_ID;
+        // SAFETY: a COM call on the window's store; key and value outlive it.
+        unsafe { store.SetValue(&raw const key, &raw const value) }
+    });
+    match result {
+        Ok(()) => LABELED.lock().push(hwnd),
+        Err(err) => log::info!("notifications go by Arke's AppUserModelID: {err}"),
     }
 }
 
