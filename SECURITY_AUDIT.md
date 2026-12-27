@@ -233,7 +233,7 @@ Complete inventory of outbound communication found in first-party code. All HTTP
 | `windows` 0.62 | everything Win32 | platform layer | Microsoft |
 | `russh` 0.65 + `russh-sftp` 3 + `ring` + `tokio` | network | SFTP (user-initiated) | host-key TOFU enforced in Arke |
 | `ureq` 3.5 + `rustls` | network | **Linux only** update/WebDAV | Not in the Windows build |
-| `zip` 9, `tar`, `sevenz-rust2`, `ruzstd`, `flate2`, `lopdf`, `quick-xml`, `image`, `jpeg-decoder` | parse untrusted files | archives, previews, thumbnails, content search | Pure Rust; the usual parser-DoS risk. Extraction safety is enforced by Arke itself (§4.2). |
+| `zip` 9, `tar`, `sevenz-rust2`, `ruzstd`, `flate2`, `lopdf`, `quick-xml`, `image`, `jpeg-decoder`, `lofty` (ours, 2026-12-27) | parse untrusted files | archives, previews, thumbnails, content search, music length and bitrate | Pure Rust; the usual parser-DoS risk. `lofty` runs only in the `--thumb-host` process, reads no tags or pictures and writes nothing. Extraction safety is enforced by Arke itself (§4.2). |
 | `minisign-verify` | crypto | update verification | `allow_legacy = false` (`update_sig.rs:57`) |
 | `embed-resource`, `cc` | build-time process execution | `rc.exe`, C build of `ring` | expected |
 | `gpui-pre*` 0.3.14 (21 crates) | UI framework, proc-macros | whole UI | **Unofficial weekly snapshot of Zed's GPUI republished on crates.io** (`Cargo.toml` comment). Metadata names Zed, but the crates.io owner could not be verified offline. Four crates are vendored and patch-checked. `gpui-pre-macros`, `-util`, `-scheduler` and others are pulled unvetted from crates.io. `gpui-pre-util` spawns processes only through helper wrappers used by Linux/macOS platform code. |

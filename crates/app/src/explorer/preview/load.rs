@@ -630,7 +630,10 @@ pub(in crate::explorer) fn media_details_of(
         return known;
     }
     // The host couldn't be asked: nothing is remembered, so the next look asks again.
-    let read = shell.media_details(path).ok()?;
+    let read = shell
+        .media_details(path)
+        .ok()?
+        .map(|details| crate::explorer::audio_bitrate::corrected(details, entry));
     let mut known = MEDIA_DETAILS.lock();
     if known.len() >= MEDIA_DETAILS_MAX {
         known.clear();

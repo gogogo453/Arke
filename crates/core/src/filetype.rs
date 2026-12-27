@@ -119,7 +119,8 @@ pub fn kind_for_extension(ext: &str) -> FileKind {
         "mp4" | "mkv" | "mov" | "avi" | "wmv" | "webm" | "flv" | "m4v" | "mpg" | "mpeg" => {
             FileKind::Video
         }
-        "mp3" | "wav" | "flac" | "aac" | "ogg" | "m4a" | "wma" | "opus" | "aiff" => FileKind::Audio,
+        "mp3" | "wav" | "flac" | "aac" | "ogg" | "m4a" | "wma" | "opus" | "aiff" | "aif"
+        | "oga" | "ape" | "wv" | "mka" | "ac3" => FileKind::Audio,
         "zip" | "7z" | "rar" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "zst" | "cab" => {
             FileKind::Archive
         }
@@ -1035,6 +1036,11 @@ mod tests {
     fn audio_and_design_files_get_their_own_pictures() {
         assert!(can_audio_thumbnail(&file("Song.MP3", 1000)));
         assert!(can_audio_thumbnail(&file("album.flac", 1000)));
+        // Formats this fork adds.
+        for name in ["a.ape", "a.wv", "a.aif", "a.oga", "a.mka", "a.ac3"] {
+            assert!(can_audio_thumbnail(&file(name, 1000)), "{name}");
+            assert!(can_read_media_length(&file(name, 1000)), "{name}");
+        }
         assert!(!can_audio_thumbnail(&file("song.mp3", 0)));
         assert!(!can_audio_thumbnail(&file("clip.mp4", 1000)));
         assert!(can_design_thumbnail(&file("Poster.PSD", 1000)));

@@ -1198,6 +1198,41 @@ fn bitrate_column_shows_bitrates_once_read(cx: &mut TestAppContext) {
     assert!(columns.iter().all(|(c, ..)| *c != Col::Bitrate));
 }
 
+/// Ours: for Monkey's Audio and the like the system gives the unpacked sound's bitrate; the column
+/// shows the file's own (`explorer/audio_bitrate.rs`).
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn bitrate_column_shows_what_packed_music_takes(cx: &mut TestAppContext) {
+    let dir = r"C:\rateours";
+    let fs = FakeFs::new();
+    // 187 s each: 160 kbps.
+    fs.insert_dir(
+        dir,
+        vec![file("a.ape", 3_740_000), file("b.mp3", 3_740_000)],
+    );
+    let shell = Arc::new(FakeShell::default());
+    {
+        let mut bitrates = shell.media_bitrates.lock();
+        bitrates.insert("a.ape".to_owned(), 1_411_200);
+        bitrates.insert("b.mp3".to_owned(), 320_000);
+    }
+    let (view, cx) = setup(cx, fs, shell, dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    change_settings(cx, |st| st.show_bitrate = true);
+    wait_screen(cx, "bitrates read", |cx| {
+        screen::connect(cx);
+        let rows: Vec<String> = screen::Screen::read(cx)
+            .with_role("ListBoxOption")
+            .map(|n| n.label().to_owned())
+            .collect();
+        let has = |name: &str, rate: &str| {
+            rows.iter()
+                .any(|row| row.starts_with(name) && row.contains(rate))
+        };
+        has("a.ape", ", 160 kbps") && has("b.mp3", ", 320 kbps")
+    });
+}
+
 /// #2171: a click on the Bitrate header sorts the highest first; a second click the lowest first.
 /// Files without a bitrate come after the rest both ways.
 #[gpui::test]

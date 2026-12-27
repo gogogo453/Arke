@@ -215,7 +215,8 @@ fn make_cloud(path: &Path, max_side: u32, _cached_only: bool) -> CloudThumb {
 
 #[cfg(not(test))]
 fn details_of(path: &Path) -> Option<MediaDetails> {
-    crate::platform::sys::read_media_details(path)
+    // Music by Arke itself, so it doesn't take what is installed here; the rest by the system.
+    crate::audio_file::details(path).or_else(|| crate::platform::sys::read_media_details(path))
 }
 
 /// In tests: `none*` has no details, `hang*` never answers, anything else is a 1080p clip.

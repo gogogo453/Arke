@@ -339,3 +339,19 @@ when, and links to our repository (`crates/app/src/fork.rs`, `settings.fork_note
 NOTICE and section 5 of the license ask for such a note: keep it when merging, and keep upstream's
 copyright line. `TRADEMARK.md`: the fork may keep the Arke name and logo only while we don't publish
 builds of it.
+
+### 2026-12-27 — More music formats, read by Arke itself
+
+1. `kind_for_extension` (`crates/core/src/filetype.rs`) also takes `aif`, `oga`, `ape`, `wv`, `mka` and
+   `ac3` for audio, so they get the Length and Bitrate columns, the tip, cover art, the music icon,
+   `type:audio` and Quick Look (which says so when Windows can't play one).
+2. **Must not depend on what is installed on the PC:** new `crates/app/src/audio_file.rs` reads the
+   length and bitrate of music with the `lofty` crate (new dependency, MIT/Apache-2.0, Windows only).
+   `details_of` in `thumb_host.rs` asks it first, in the `--thumb-host` process, and the system's
+   property handlers only for what it can't read (`wma`, `mka`, `ac3`, ADPCM `wav`, videos).
+3. New `crates/app/src/explorer/audio_bitrate.rs`, called from `media_details_of` in
+   `explorer/preview/load.rs`: for `ogg`, `oga`, `opus`, `ape` and `wv` a bitrate above the file's
+   average (size over length) is replaced by that average. Ogg headers name a nominal bitrate, and
+   Windows 10 and dBpoweramp give the unpacked sound's (1,411 kbps). `arke-platform` is unchanged.
+4. `THIRD_PARTY_LICENSES.md` doesn't have `lofty`, `lofty_attr` and `ogg_pager` yet: run
+   `cargo xtask licenses` (needs `cargo-about`) before giving a build to anyone.

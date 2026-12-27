@@ -33,6 +33,7 @@ pub(crate) use menu::{
 };
 pub(crate) mod ahead;
 mod asked_sizes;
+mod audio_bitrate;
 mod backdrop;
 mod bar_layout;
 mod bin_ask;

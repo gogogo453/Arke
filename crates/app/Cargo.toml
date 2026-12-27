@@ -63,6 +63,9 @@ arke-indexd.workspace = true
 arke-indexd.workspace = true
 gpui_windows.workspace = true
 windows-core.workspace = true
+# Ours: length and bitrate of music, read without the system's help (`audio_file.rs`). No tags are
+# read, so its default feature (compressed ID3 frames) is off.
+lofty = { version = "0.26", default-features = false }
 
 [target.'cfg(windows)'.dependencies.windows]
 workspace = true

@@ -75,6 +75,8 @@ mod api_host;
 mod app_windows;
 mod archive_password;
 mod assets;
+#[cfg(windows)]
+mod audio_file;
 mod bench;
 mod bench_index;
 mod bench_list;
