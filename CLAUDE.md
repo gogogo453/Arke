@@ -1,8 +1,22 @@
 # CLAUDE.md — Arke (personal fork)
 
 This repository is a **personal fork** of [Koimsurai/Arke](https://github.com/Koimsurai/Arke), a
-Windows file manager in Rust (GPUI). It is built and used only by its owners. There is no
-compatibility goal with upstream releases, upstream's update channel or upstream's installer flow.
+Windows file manager in Rust (GPUI). It is built and used only by its owners, on their own computers.
+There is no compatibility goal with upstream releases, upstream's update channel or upstream's
+installer flow.
+
+**What the fork is for:** our own local features and new functionality on top of upstream's Arke.
+New upstream versions are taken by hand, by merging `main` into `custom` when the owner wants them.
+
+**What must not be in it:** anything that updates, installs or signs the app over the network: update
+checks, downloads of new versions, signing keys and signature checks for them, silent installs, and
+the like. Don't add it, and don't let a merge bring it back. Upstream's features for the user's own
+servers and devices (SFTP, FTP, WebDAV, network shares, phones) are not meant by this and stay.
+
+**Branches:**
+- `main` is always identical to upstream. **Only the owner updates it.** Never commit to it, merge into
+  it, reset, pull or push it.
+- `custom` holds our changes. All work happens here (or on a branch made from it).
 
 - Security audit of this fork: **[SECURITY_AUDIT.md](SECURITY_AUDIT.md)**. Read it before touching
   networking, updates, file operations or remote (SFTP/WebDAV) code.
@@ -14,14 +28,49 @@ compatibility goal with upstream releases, upstream's update channel or upstream
    binary, or run an installer, without an explicit action by the user for that specific
    version, taken right then (no "install on next quit", no "install when idle").
 2. **No forced or background version changes.** The running version changes only when the user
-   builds/installs a new build themselves, or (if an updater is ever re-added) clicks an explicit
-   "Install version X" button after seeing what X is and where it comes from.
-3. **No automatic network traffic for updates.** Any future update check must be opt-in, visible
-   and user-initiated, or at the very least clearly disclosed and switchable off. It must never
-   download executables in the background.
-4. **Trust only our own key and repository.** Never point an updater at upstream's releases or
-   trust upstream's signing key.
-5. Keep `SECURITY_AUDIT.md` up to date when a finding is fixed or a new risk is introduced.
+   builds/installs a new build themselves.
+3. **No network traffic for updates.** The app has no update check, no download of new versions and no
+   update UI. An updater of our own may be added only if the owner explicitly asks for one.
+4. **No update signing keys in the app**, upstream's or anyone else's.
+5. **Unused upstream code may stay.** Dead code in upstream's files is better than merge conflicts, as
+   long as the app never calls it. Don't delete upstream's code or tests just because they are unused.
+6. Keep `SECURITY_AUDIT.md` up to date when a finding is fixed or a new risk is introduced.
+
+## Merging `main` into `custom`
+
+When the task is to merge upstream or to resolve its conflicts:
+
+1. **Work only on `custom`.** Check `git branch --show-current` and `git status` first: the owner may have
+   started the merge already, and then only the conflicts are left. Otherwise run `git merge main`.
+   Take `main` as it is locally; the owner has already brought it up to date.
+2. **Keep our functionality.** Never settle a conflict by taking upstream's side of a whole file
+   without looking at what we changed in it (`git diff <merge base> custom -- <file>`). The
+   "Change log" below says what we changed and why.
+3. **Keep the updater out.** The deleted files (table in "What is removed") show up as modify/delete
+   conflicts: keep them deleted. Leave new updater hooks out of code that is otherwise merged: update
+   cards and badges, `update_*` settings, `update.*` strings, restarting after an update, silent installer
+   flags, keys. Code that merged *without* a conflict can bring them in too, so check it as well.
+4. **Take upstream's version where we have no changes of our own**, `crates/platform` above all: it is
+   identical to upstream.
+5. **Remote moves (M2/M3):** look for new callers of `remotes.delete` after a copy. They must go
+   through `delete_copied`, or a move can delete originals that weren't fully copied.
+6. **Check the result:**
+   - These two must print nothing:
+     ```
+     git ls-files -- "crates/app/src/update*.rs" crates/app/src/platform/http.rs crates/app/src/platform/linux/http.rs crates/app/src/tests/quiet_update.rs crates/app/src/workspace/update_page.rs
+     git grep -nE "(windows|linux|platform)::http|get_resumed_via|get_text_via|HttpError|set_update\(|updates_dir" -- crates/app
+     ```
+   - This may print only comments (today: `quit.rs`, `settings.rs`):
+     ```
+     git grep -niE "api\.github\.com|releases\.atom|releases/download|minisig|VERYSILENT|SUPPRESSMSGBOXES|update_(quiet|route|sig|auto|channel)|UpdateState" -- crates/app/src
+     ```
+   - `git diff main --stat -- crates/platform` prints nothing, unless we have since changed that crate
+     on purpose.
+   - `cargo fmt --check`, `cargo lint`, `cargo test -p xtask` and the tests in "Build & test", without the
+     Recycle Bin ones.
+7. Update `SECURITY_AUDIT.md` if the merge touches a finding, and add an entry to the "Change log".
+8. **Commit or push only when the owner asks.** Tell them what was left out of upstream's changes, which
+   tests fail and why, and what was not checked.
 
 ## Build & test (Windows)
 
@@ -126,7 +175,10 @@ commit's parent. A straight `git revert` of the removal commit would restore eve
 the silent install and the trust in upstream's key, so **do not do that** without first applying
 the rules at the top of this file.
 
-### Implementing our own updater from this fork's GitHub Releases (future)
+### Implementing our own updater from this fork's GitHub Releases (only if the owner asks)
+
+Not planned: the fork has no updater on purpose (see "Standing rules"). These are notes for the case
+that the owner explicitly asks for one, not a to-do.
 
 Requirements (non-negotiable, see "Standing rules"):
 - **User-initiated only.** A "Check for updates" button. An optional *check* (never download) at
@@ -230,9 +282,6 @@ Building blocks to re-add (most can be adapted from the removed code in history)
    `arke-core` `a_process_started_meanwhile_…` and `system_libarchive_keeps_unicode_names` (Windows 10's
    libarchive has no built-in xz), `arke-indexd` `the_process_runs_as_background_work`, the network
    shortcut test above, and four `arke-platform` Recycle Bin tests (see "Build & test").
-5. **When merging again:** a new caller of `remotes.delete` after a copy is the thing to look for
-   (it must go through `delete_copied`), and so is any new use of a deleted updater module. Keep
-   `main` identical to upstream; resolve only on `custom`.
 
 ### 2026-12-27 — removed the unused leftovers of the updater
 
@@ -240,14 +289,10 @@ Building blocks to re-add (most can be adapted from the removed code in history)
    download client (`http.rs`, `windows/http.rs`, `linux/http.rs`), the tray's update slot,
    `paths::updates_dir`, `connection_metered`, `shutting_down`, `set_thread_background_priority`,
    `wait_for_process`. So does `arke-remote`'s WinHTTP layer.
-   **Rule (the owner's):** dead code in upstream's files is fine and better than merge conflicts.
-   What matters is that the app never calls it. After a merge, this must print nothing:
-   `git grep -nE "(windows|linux|platform)::http|get_resumed_via|get_text_via|HttpError|set_update\(|updates_dir" -- crates/app`
 2. App: `Settings::whats_new_previewed` (an old file's value stays among the unknown keys),
    "downloaded updates" in the uninstall list, and the bug report's
    "Arke's download (updates itself)", now "own build (updated by hand)".
 3. Kept on purpose: the installer's `/LAUNCH` and `/BACKGROUND` branches, `tools/xtask`
    publish/sign and `.github/workflows` (upstream's, not in the exe), and the ignored
    `--after-update` argument.
-4. When merging upstream: changes to the app's removed updater files show up as modify/delete
-   conflicts. Keep them deleted, and look for new callers.
+4. The steps for the next merge are in "Merging `main` into `custom`" above.
