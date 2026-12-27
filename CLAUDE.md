@@ -77,6 +77,11 @@ When the task is to merge upstream or to resolve its conflicts:
 - Build: `cargo build --release` (the binary is `target/release/arke.exe`). A plain cargo build
   leaves `ARKE_RELEASES_REPO` empty. Since the update mechanism was removed, that variable only
   decides where "Report a problem" / "Suggest an idea" open a GitHub issue form (§ "What remains").
+- **The owner's own copy:** `.\tools\build-portable.ps1` builds the release into
+  `dist/arke-portable`, always the same path, because the owner's shortcut points there. It replaces
+  only `arke.exe`, `arke.previous.exe` and `README.md` (template: `packaging/portable/README.md`)
+  and waits for the owner to close a running Arke. `dist/arke-portable/data` holds the owner's
+  **live settings**: never delete `dist` or run `git clean` with `-x` or `-X`.
 - `cargo xtask build` (upstream's packaging) still works and still reads `repo` from
   `release.toml` (`Koimsurai/Arke`). It no longer affects updates, only the issue-form links.
 - Tests: `cargo test -p arke-app` (large GPUI build). The `arke-remote` crate's tests alone need
@@ -296,3 +301,8 @@ Building blocks to re-add (most can be adapted from the removed code in history)
    publish/sign and `.github/workflows` (upstream's, not in the exe), and the ignored
    `--after-update` argument.
 4. The steps for the next merge are in "Merging `main` into `custom`" above.
+
+### 2026-12-27 — portable build script
+
+1. New `tools/build-portable.ps1` and `packaging/portable/README.md` (see "Build & test"). The script
+   is only run by hand, so standing rule 1 holds.
