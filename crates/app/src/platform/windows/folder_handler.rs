@@ -229,8 +229,9 @@ fn settings_dir() -> Option<PathBuf> {
 /// Whether this process may change how the shell opens folders (the registration, the Win+E
 /// hook); live checks and test runs turn it off through the environment.
 pub(crate) fn shell_allowed() -> bool {
-    // A portable copy leaves the registry alone, even to undo (#345).
-    !crate::paths::is_portable() && allowed_here(|name| std::env::var_os(name).is_some())
+    // A portable copy leaves the registry alone, even to undo (#345), unless it is allowed to
+    // change Windows.
+    crate::windows_integration::allowed() && allowed_here(|name| std::env::var_os(name).is_some())
 }
 
 /// Live checks (`ARKE_TAKEOVER_TEST_ROOT`) and `ARKE_NO_FOLDER_HANDLER` never touch the shell
@@ -363,7 +364,7 @@ fn run(mut handler: Handler, rx: &flume::Receiver<Wish>) {
 /// resident or not (a standalone Arke started through the folder verb keeps it repaired too). Only
 /// the resident Arke answers COM, so only it decides whether the verbs use it.
 pub(crate) fn follow_registration(store: &Entity<SettingsStore>, resident: bool, cx: &mut App) {
-    if crate::paths::is_portable() {
+    if !crate::windows_integration::allowed() {
         log::info!("portable: no folder handler registration");
         // What another run of Arke registered may name an exe that is gone, or this one from
         // before it became portable: nothing else would ever undo it, and a portable copy can't
@@ -377,6 +378,7 @@ pub(crate) fn follow_registration(store: &Entity<SettingsStore>, resident: bool,
                 let exists = |path: &Path| path.exists();
                 clean_leftover(
                     Arc::new(super::registry::UserRegistry),
+                    settings_dir().as_deref(),
                     &roaming.join(crate::paths::APP_DIR),
                     exe,
                     &exists,
@@ -458,9 +460,10 @@ pub(crate) fn describe() -> Vec<String> {
 /// `arke --restore-explorer`: undoes the registration and turns the setting off so it is not
 /// registered again at the next start. Returns whether everything worked.
 ///
-/// The one time a portable copy changes the registry (#345): it may be the only Arke left when
-/// the one that opened folders was deleted, and then no folder opens. What it undoes is the other
-/// copy's, so it goes by that one's backup and settings in `%APPDATA%\Arke`, not its own.
+/// The one time any portable copy changes the registry (#345): it may be the only Arke left when
+/// the one that opened folders was deleted, and then no folder opens. What it undoes is then the
+/// other copy's, so it goes by that one's backup in `%APPDATA%\Arke`; by its own where it registered
+/// itself (`windows_integration.rs`). The setting goes off in both places.
 pub(crate) fn restore_cli() -> bool {
     if !allowed_here(|name| std::env::var_os(name).is_some()) {
         return false;
@@ -468,11 +471,34 @@ pub(crate) fn restore_cli() -> bool {
     let (Ok(exe), Some(roaming)) = (crate::paths::own_exe(), crate::paths::roaming_root()) else {
         return false;
     };
-    restore_from(
+    restore_everywhere(
         Arc::new(super::registry::UserRegistry),
+        settings_dir().as_deref(),
         &roaming.join(crate::paths::APP_DIR),
         exe,
     )
+}
+
+/// Undoes the registration by the backup of the copy that made it, this one's (`own`, its settings
+/// folder) or the one in `shared` (`%APPDATA%\Arke`), and turns the setting off in both.
+fn restore_everywhere(
+    registry: Arc<dyn Registry>,
+    own: Option<&Path>,
+    shared: &Path,
+    exe: PathBuf,
+) -> bool {
+    let restored = restore_from(registry, own_backup(own).unwrap_or(shared), exe);
+    // Whichever copy didn't register is left with the setting on, and would at its next start.
+    let off = [own, Some(shared)]
+        .into_iter()
+        .flatten()
+        .all(|dir| crate::settings::turn_off_takeover(&dir.join("settings.json")));
+    restored && off
+}
+
+/// `own` when this copy keeps a backup there: then the registration to undo is its own.
+fn own_backup(own: Option<&Path>) -> Option<&Path> {
+    own.filter(|dir| dir.join(folder_handler::BACKUP_FILE).is_file())
 }
 
 /// A portable copy at `exe` starts ([`follow_registration`]): when the per-user registration names
@@ -481,8 +507,13 @@ pub(crate) fn restore_cli() -> bool {
 /// registered (`dir`, `%APPDATA%\Arke`, where a copy that isn't portable keeps them), which turns
 /// that setting off, and with only Arke's own values removed, never another program's. Nothing is
 /// registered. Returns whether it restored.
+///
+/// A copy that was allowed to change Windows before (`windows_integration.rs`) left its backup in
+/// its own settings folder `own`: it goes by that one. Its setting isn't touched, as this Arke has
+/// it open, and does nothing while the copy isn't allowed.
 fn clean_leftover(
     registry: Arc<dyn Registry>,
+    own: Option<&Path>,
     dir: &Path,
     exe: PathBuf,
     exists: &dyn Fn(&Path) -> bool,
@@ -497,6 +528,10 @@ fn clean_leftover(
             .map_or_default(|name| name.to_string_lossy().into_owned()),
         if exists(&left) { "this exe" } else { "gone" }
     );
+    if let Some(own) = own_backup(own) {
+        let backup = Arc::new(FileBackup(own.join(folder_handler::BACKUP_FILE)));
+        return Handler::new(registry, backup, exe).restore();
+    }
     restore_from(registry, dir, exe)
 }
 
@@ -618,6 +653,7 @@ mod tests {
 
         assert!(clean_leftover(
             Arc::clone(&reg) as Arc<dyn Registry>,
+            None,
             tmp.path(),
             portable.clone(),
             &exists,
@@ -634,6 +670,7 @@ mod tests {
         let writes = reg.writes();
         assert!(!clean_leftover(
             Arc::clone(&reg) as Arc<dyn Registry>,
+            None,
             tmp.path(),
             portable.clone(),
             &exists,
@@ -646,11 +683,82 @@ mod tests {
         let registered = reg.snapshot();
         assert!(!clean_leftover(
             Arc::clone(&reg) as Arc<dyn Registry>,
+            None,
             tmp.path(),
             portable,
             &exists,
         ));
         assert_eq!(reg.snapshot(), registered);
+    }
+
+    /// A portable copy that was allowed to change Windows and no longer is: what it registered goes
+    /// by the backup in its own data folder, and its setting stays for when it is allowed again.
+    #[test]
+    fn a_portable_copy_no_longer_allowed_undoes_its_own_registration() {
+        let exe = PathBuf::from(r"D:\Arke\arke.exe");
+        let reg = Arc::new(MemoryRegistry::default());
+        reg.put(DIR_CMD, "", r#""D:\Other\fm.exe" "%1""#);
+        let before = reg.snapshot();
+        let (own, shared) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let settings = own.path().join("settings.json");
+        std::fs::write(&settings, r#"{"open_folders_in_arke":true}"#).unwrap();
+        let backup = FileBackup(own.path().join(folder_handler::BACKUP_FILE));
+        folder_handler::apply(&*reg, &backup, &exe).unwrap();
+
+        assert!(clean_leftover(
+            Arc::clone(&reg) as Arc<dyn Registry>,
+            Some(own.path()),
+            shared.path(),
+            exe,
+            &|_| true,
+        ));
+        assert_eq!(
+            reg.snapshot(),
+            before,
+            "the other program's command is back"
+        );
+        assert!(backup.load().unwrap().is_none());
+        assert_eq!(
+            std::fs::read_to_string(&settings).unwrap(),
+            r#"{"open_folders_in_arke":true}"#
+        );
+    }
+
+    /// `--restore-explorer` from a portable copy goes by its own backup where it registered, else by
+    /// the one in `%APPDATA%\Arke`, and turns the setting off in both places either way.
+    #[test]
+    fn restoring_finds_the_backup_of_the_copy_that_registered() {
+        for own_registered in [true, false] {
+            let reg = Arc::new(MemoryRegistry::default());
+            reg.put(DIR_CMD, "", r#""D:\Other\fm.exe" "%1""#);
+            let before = reg.snapshot();
+            let (own, shared) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+            for dir in [&own, &shared] {
+                std::fs::write(
+                    dir.path().join("settings.json"),
+                    r#"{"open_folders_in_arke":true}"#,
+                )
+                .unwrap();
+            }
+            let by = if own_registered { &own } else { &shared };
+            let backup = FileBackup(by.path().join(folder_handler::BACKUP_FILE));
+            let exe = PathBuf::from(r"D:\Arke\arke.exe");
+            folder_handler::apply(&*reg, &backup, &exe).unwrap();
+
+            assert!(restore_everywhere(
+                Arc::clone(&reg) as Arc<dyn Registry>,
+                Some(own.path()),
+                shared.path(),
+                exe,
+            ));
+            assert_eq!(reg.snapshot(), before, "own: {own_registered}");
+            assert!(backup.load().unwrap().is_none());
+            for dir in [&own, &shared] {
+                let saved = std::fs::read_to_string(dir.path().join("settings.json")).unwrap();
+                let saved = saved.replace(' ', "");
+                assert!(!saved.contains(r#""open_folders_in_arke":true"#), "{saved}");
+            }
+        }
     }
 
     #[gpui::test]

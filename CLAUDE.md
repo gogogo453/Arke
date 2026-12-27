@@ -54,7 +54,9 @@ When the task is to merge upstream or to resolve its conflicts:
    identical to upstream.
 5. **Remote moves (M2/M3):** look for new callers of `remotes.delete` after a copy. They must go
    through `delete_copied`, or a move can delete originals that weren't fully copied.
-6. **Check the result:**
+6. **New `is_portable()` checks from upstream:** if one guards a change to Windows, use
+   `windows_integration::allowed()` there (`git grep -n "is_portable()" -- crates/app/src`).
+7. **Check the result:**
    - These two must print nothing:
      ```
      git ls-files -- "crates/app/src/update*.rs" crates/app/src/platform/http.rs crates/app/src/platform/linux/http.rs crates/app/src/tests/quiet_update.rs crates/app/src/workspace/update_page.rs
@@ -68,8 +70,8 @@ When the task is to merge upstream or to resolve its conflicts:
      on purpose.
    - `cargo fmt --check`, `cargo lint`, `cargo test -p xtask` and the tests in "Build & test", without the
      Recycle Bin ones.
-7. Update `SECURITY_AUDIT.md` if the merge touches a finding, and add an entry to the "Change log".
-8. **Commit or push only when the owner asks.** Tell them what was left out of upstream's changes, which
+8. Update `SECURITY_AUDIT.md` if the merge touches a finding, and add an entry to the "Change log".
+9. **Commit or push only when the owner asks.** Tell them what was left out of upstream's changes, which
    tests fail and why, and what was not checked.
 
 ## Build & test (Windows)
@@ -81,7 +83,13 @@ When the task is to merge upstream or to resolve its conflicts:
   `dist/arke-portable`, always the same path, because the owner's shortcut points there. It replaces
   only `arke.exe`, `arke.previous.exe` and `README.md` (template: `packaging/portable/README.md`)
   and waits for the owner to close a running Arke. `dist/arke-portable/data` holds the owner's
-  **live settings**: never delete `dist` or run `git clean` with `-x` or `-X`.
+  **live settings**: never delete `dist` or run `git clean` with `-x` or `-X`. Windows may also have
+  shortcuts and the folder registration pointing at its `arke.exe`.
+- **Portable copies and Windows** (`crates/app/src/windows_integration.rs`, ours): a portable copy may
+  change Windows (Start menu, startup, folders and Win+E, jump list) only with a file named
+  `windows-integration` next to its exe. Code that asks "may this copy change Windows?" calls
+  `windows_integration::allowed()`; `paths::is_portable()` stays for where files are kept, the search
+  service (off in every portable copy) and the uninstaller.
 - `cargo xtask build` (upstream's packaging) still works and still reads `repo` from
   `release.toml` (`Koimsurai/Arke`). It no longer affects updates, only the issue-form links.
 - Tests: `cargo test -p arke-app` (large GPUI build). The `arke-remote` crate's tests alone need
@@ -306,3 +314,13 @@ Building blocks to re-add (most can be adapted from the removed code in history)
 
 1. New `tools/build-portable.ps1` and `packaging/portable/README.md` (see "Build & test"). The script
    is only run by hand, so standing rule 1 holds.
+
+### 2026-12-27 — Windows integration for portable copies
+
+1. New `crates/app/src/windows_integration.rs`: with a `windows-integration` file next to the exe, a
+   portable copy may use the options that change Windows. Each stays off until turned on in Settings
+   (the jump list has no switch). Without the file, portable mode is as upstream's. `arke-platform` is
+   unchanged.
+2. `folder_handler.rs`: `--restore-explorer` and the cleanup at a portable copy's start go by this
+   copy's own backup in `data` when it made the registration, else by the one in `%APPDATA%\Arke`.
+3. `tools/build-portable.ps1` creates the file unless given `-NoWindowsIntegration`.

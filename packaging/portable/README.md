@@ -19,22 +19,46 @@ don't keep notes in it.
 | `arke.previous.exe` | the last version, to go back to (appears after the first update) | replaced |
 | `README.md` | this file | replaced |
 | `portable` | an empty file that turns portable mode on | not changed |
+| `windows-integration` | an empty file that lets this copy change Windows (see below) | created if missing |
 | `data\` | settings, tabs, search history, log, cache (appears after the first start) | **not touched** |
 
 ## How portable differs from a regular Arke
 
 - Everything Arke keeps is in the `data` folder next to `arke.exe`, not in `%APPDATA%\Arke` and
   `%LOCALAPPDATA%\Arke`. It doesn't share settings with a regular copy.
-- What would write to Windows is off: the Start menu shortcut, starting at sign-in, opening folders
-  in Arke instead of Explorer, the search service.
+- What changes Windows works only while the `windows-integration` file is there (next section). The
+  search service is always off.
 - The `portable` file or the `data` folder next to `arke.exe` turns this mode on. Without both, Arke
   uses the regular settings in `%APPDATA%\Arke`.
 - The folder must be writable, so `Program Files` won't do.
-- To move Arke to another computer, close it and copy the whole folder.
+- To move Arke to another computer, close it and copy the whole folder. With `windows-integration` and
+  the options on, Arke sets itself up in Windows there too at its first start.
 - After its window closes, Arke may keep running as an icon near the clock. To quit it fully,
   right-click the icon and choose "Quit Arke".
 - This build never checks for, downloads or installs updates.
 - `arke.exe` isn't digitally signed, so Windows may show a warning on another computer.
+
+## Windows integration
+
+With the `windows-integration` file next to `arke.exe`, these work as in a regular Arke. Each is off
+until you turn it on in Settings:
+
+- opening folders from other programs in Arke, and Win+E;
+- Arke in the Start menu;
+- starting at sign-in. Without it, Win+E opens File Explorer after a restart until you start Arke.
+
+Pinned and recent folders in the taskbar icon's right-click menu have no switch: they are there
+whenever the file is.
+
+- The first time you turn on opening folders, Windows may ask for administrator approval. It is for
+  programs that run as administrator; you can decline, and the rest still works.
+- When Arke quits, File Explorer opens folders again, until Arke's next start.
+- **Before you move, rename or delete this folder, or remove the file:** turn these options off in
+  Settings, then quit Arke. Otherwise shortcuts to it stay behind in Windows.
+- If folders stop opening after Arke crashed or was deleted, run `arke.exe --restore-explorer` from
+  any copy of Arke.
+- Arke looks for the file only when it starts. For a copy that never changes Windows (on a USB
+  stick, say), delete the file, and build with `-NoWindowsIntegration` so it isn't made again.
 
 ## How it was built
 

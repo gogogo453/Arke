@@ -3461,6 +3461,24 @@ settings.portable:
   uk: "Портативний режим: усе зберігається в папці data поруч з arke.exe, тому параметри, що пишуть у Windows (меню «Пуск», автозапуск, обробка папок, служба пошуку), вимкнено."
   sk: "Prenosný režim: všetko zostáva v priečinku data vedľa arke.exe, preto sú vypnuté možnosti, ktoré by zapisovali do Windows (ponuka Štart, spúšťanie, spracovanie priečinkov, služba vyhľadávania)."
   cs: "Přenosný režim: vše zůstává ve složce data vedle arke.exe, proto jsou volby, které by zapisovaly do Windows (nabídka Start, spouštění, zpracování složek, vyhledávací služba), vypnuty."
+settings.portable_windows:
+  en: "Portable mode with Windows integration: settings stay in the data folder next to arke.exe, and the options that change Windows can be turned on, except the search service. Turn them off before you move or delete this folder."
+  zh-TW: "可攜模式（含 Windows 整合）：設定仍放在 arke.exe 旁的 data 資料夾，會變更 Windows 的選項可以開啟，搜尋服務除外。移動或刪除此資料夾前，請先關閉這些選項。"
+  zh-CN: "便携模式（含 Windows 集成）：设置仍放在 arke.exe 旁的 data 文件夹，会更改 Windows 的选项可以开启，搜索服务除外。移动或删除此文件夹前，请先关闭这些选项。"
+  de: "Portabler Modus mit Windows-Integration: Einstellungen bleiben im Ordner data neben arke.exe, und die Optionen, die Windows ändern, lassen sich einschalten, außer dem Suchdienst. Schalte sie aus, bevor du diesen Ordner verschiebst oder löschst."
+  es: "Modo portátil con integración en Windows: la configuración queda en la carpeta data junto a arke.exe y se pueden activar las opciones que cambian Windows, salvo el servicio de búsqueda. Desactívalas antes de mover o eliminar esta carpeta."
+  pt-BR: "Modo portátil com integração ao Windows: as configurações ficam na pasta data ao lado do arke.exe, e as opções que alteram o Windows podem ser ativadas, exceto o serviço de pesquisa. Desative-as antes de mover ou excluir esta pasta."
+  ja: "ポータブルモード（Windows 統合あり）: 設定は arke.exe の隣の data フォルダーに保存され、検索サービスを除き、Windows を変更する設定をオンにできます。このフォルダーを移動または削除する前に、それらをオフにしてください。"
+  ru: "Переносной режим с интеграцией в Windows: настройки хранятся в папке data рядом с arke.exe, а параметры, которые меняют Windows, можно включить, кроме службы поиска. Выключите их, прежде чем перемещать или удалять эту папку."
+  fr: "Mode portable avec intégration à Windows : les paramètres restent dans le dossier data à côté d'arke.exe et les options qui modifient Windows peuvent être activées, sauf le service de recherche. Désactivez-les avant de déplacer ou de supprimer ce dossier."
+  ko: "Windows 통합이 있는 포터블 모드: 설정은 arke.exe 옆의 data 폴더에 저장되며, 검색 서비스를 제외하고 Windows를 변경하는 옵션을 켤 수 있습니다. 이 폴더를 이동하거나 삭제하기 전에 해당 옵션을 끄세요."
+  th: "โหมดพกพาพร้อมการผสานกับ Windows: การตั้งค่าอยู่ในโฟลเดอร์ data ข้าง arke.exe และเปิดตัวเลือกที่เปลี่ยนแปลง Windows ได้ ยกเว้นบริการค้นหา ปิดตัวเลือกเหล่านี้ก่อนย้ายหรือลบโฟลเดอร์นี้"
+  vi: "Chế độ di động có tích hợp Windows: cài đặt nằm trong thư mục data cạnh arke.exe, và có thể bật các tùy chọn thay đổi Windows, trừ dịch vụ tìm kiếm. Hãy tắt chúng trước khi di chuyển hoặc xóa thư mục này."
+  it: "Modalità portatile con integrazione in Windows: le impostazioni restano nella cartella data accanto ad arke.exe e le opzioni che modificano Windows possono essere attivate, tranne il servizio di ricerca. Disattivale prima di spostare o eliminare questa cartella."
+  pl: "Tryb przenośny z integracją z systemem Windows: ustawienia pozostają w folderze data obok arke.exe, a opcje zmieniające system Windows można włączyć, oprócz usługi wyszukiwania. Wyłącz je przed przeniesieniem lub usunięciem tego folderu."
+  uk: "Портативний режим з інтеграцією у Windows: налаштування зберігаються в папці data поруч з arke.exe, а параметри, що змінюють Windows, можна ввімкнути, крім служби пошуку. Вимкніть їх, перш ніж переміщувати або видаляти цю папку."
+  sk: "Prenosný režim s integráciou do Windows: nastavenia zostávajú v priečinku data vedľa arke.exe a možnosti, ktoré menia Windows, sa dajú zapnúť, okrem služby vyhľadávania. Pred presunutím alebo odstránením tohto priečinka ich vypnite."
+  cs: "Přenosný režim s integrací do Windows: nastavení zůstává ve složce data vedle arke.exe a volby, které mění Windows, lze zapnout, kromě vyhledávací služby. Před přesunutím nebo odstraněním této složky je vypněte."
 settings.sidebar_peek:
   en: Open the collapsed sidebar when the pointer rests at the window's left edge
   zh-TW: 滑鼠停在視窗左緣時展開收起的側邊欄

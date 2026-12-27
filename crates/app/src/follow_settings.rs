@@ -16,8 +16,8 @@ use crate::explorer::Services;
 use crate::global_search::GlobalSearch;
 use crate::open_request::{answer_taken_over, note_open_by, open_fresh};
 use crate::{
-    child_hosts, drive_check, explorer, media, menu_rows, paths, platform, remote_shell, settings,
-    system_look, theme, type_facts, workspace,
+    child_hosts, drive_check, explorer, media, menu_rows, platform, remote_shell, settings,
+    system_look, theme, type_facts, windows_integration, workspace,
 };
 
 /// Drives removed, locked or dismounted from outside Arke: watchers on them were already closed
@@ -92,8 +92,8 @@ pub(crate) fn follow_autostart_setting(
     services: &Services,
     cx: &mut App,
 ) {
-    // Portable mode writes nothing to the system (#345).
-    if paths::is_portable() {
+    // Portable mode writes nothing to the system (#345), unless allowed to.
+    if !windows_integration::allowed() {
         log::info!("portable: no startup shortcut");
         return;
     }
@@ -137,8 +137,8 @@ pub(crate) fn follow_start_menu_setting(
     if crate::install_info::installed_by_setup() {
         return;
     }
-    // Portable mode writes nothing to the system (#345).
-    if paths::is_portable() {
+    // Portable mode writes nothing to the system (#345), unless allowed to.
+    if !windows_integration::allowed() {
         log::info!("portable: no Start menu shortcut");
         return;
     }
@@ -246,8 +246,8 @@ pub(crate) fn follow_takeover_setting(
         if !store.loaded {
             return;
         }
-        // Not in portable mode: it is the folder registration's half (#345).
-        let wanted = store.settings.folders_open_in_arke() && !paths::is_portable();
+        // Not where the registration isn't allowed either: it is that one's half (#345).
+        let wanted = store.settings.folders_open_in_arke() && windows_integration::allowed();
         platform::tray::set_takeover(wanted);
         let mut watcher = watcher.borrow_mut();
         if wanted && watcher.is_none() {
@@ -390,8 +390,9 @@ impl gpui::Global for JumpList {}
 /// before the taskbar button can be right-clicked (Arke is no longer in front then), not at every
 /// folder opened. One background thread handles only the latest request, so changes don't queue.
 pub(crate) fn follow_jump_list(store: &gpui::Entity<settings::SettingsStore>, cx: &mut App) {
-    // The jump list lives in the user's profile; portable mode writes nothing there (#345).
-    if paths::is_portable() {
+    // The jump list lives in the user's profile; portable mode writes nothing there (#345),
+    // unless allowed to.
+    if !windows_integration::allowed() {
         return;
     }
     let (tx, rx) = flume::unbounded::<JumpLists>();

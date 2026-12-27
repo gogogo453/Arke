@@ -44,14 +44,19 @@ pub(super) fn language(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEleme
     )
 }
 
-/// A portable copy writes nothing outside its folder: this says why what would is off (#345).
-/// Only drawn in a portable copy (`registry.rs`).
+/// A portable copy writes nothing outside its folder: this says why what would is off (#345), or
+/// what to mind where it is allowed to change Windows. Only drawn in a portable copy (`registry.rs`).
 pub(super) fn portable_note(_: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    let text = if crate::windows_integration::allowed() {
+        t!("settings.portable_windows")
+    } else {
+        t!("settings.portable")
+    };
     div()
         .px(theme::s_4())
         .text_size(theme::fs_12())
         .text_color(theme::text_subtle())
-        .child(readable(t!("settings.portable").into_owned()))
+        .child(readable(text.into_owned()))
         .into_any_element()
 }
 

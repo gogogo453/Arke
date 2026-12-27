@@ -5,17 +5,22 @@ Builds an Arke release into the arke-portable folder, leaving the settings there
 .DESCRIPTION
 The folder always has the same name, so a shortcut to its arke.exe keeps working. Only arke.exe,
 arke.previous.exe (the last version) and README.md (from packaging/portable/README.md) change; the
-file "portable" is created when missing. The data folder with the settings is neither read nor
-changed. If the Arke in that folder is running, the script asks to close it and waits.
+files "portable" and "windows-integration" are created when missing (see -NoWindowsIntegration).
+The data folder with the settings is neither read nor changed. If the Arke in that folder is
+running, the script asks to close it and waits.
 
 .PARAMETER OutDir
 Where the arke-portable folder is. The repository's dist by default.
+
+.PARAMETER NoWindowsIntegration
+Doesn't create "windows-integration", the file that lets this portable copy change Windows (Start
+menu, startup, opening folders, Win+E). A file that is already there stays.
 
 .EXAMPLE
 .\tools\build-portable.ps1
 #>
 [CmdletBinding()]
-param([string] $OutDir)
+param([string] $OutDir, [switch] $NoWindowsIntegration)
 
 $ErrorActionPreference = 'Stop'
 
@@ -108,8 +113,12 @@ if (-not (Test-Path -LiteralPath $exe)) {
     $result = 'Updated, the last version is kept as arke.previous.exe'
 }
 
-$marker = Join-Path $folder 'portable'
-if (-not (Test-Path -LiteralPath $marker)) { New-Item -ItemType File $marker | Out-Null }
+$markers = @('portable')
+if (-not $NoWindowsIntegration) { $markers += 'windows-integration' }
+foreach ($name in $markers) {
+    $marker = Join-Path $folder $name
+    if (-not (Test-Path -LiteralPath $marker)) { New-Item -ItemType File $marker | Out-Null }
+}
 
 # 4. The README about this very build.
 $readme = [IO.File]::ReadAllText((Join-Path $root 'packaging\portable\README.md'), $utf8)

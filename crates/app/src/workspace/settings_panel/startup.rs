@@ -5,7 +5,8 @@
 //! The rows about how Arke starts and runs: starting with Windows, the tray and staying in the
 //! background (General), where a new window opens and the single window (Tabs and windows), and
 //! opening folders in place of File Explorer, Win+E and the Start menu (Integration). A portable
-//! copy writes nothing outside its folder, so what would is dimmed there (#345).
+//! copy writes nothing outside its folder, so what would is dimmed there (#345), unless it is allowed
+//! to change Windows (`windows_integration.rs`).
 
 use std::borrow::Cow;
 use std::path::Path;
@@ -31,9 +32,9 @@ pub(in crate::workspace) const START_MENU_TITLE: &str = if cfg!(windows) {
     "settings.start_menu_linux"
 };
 
-/// `row`, dimmed in a portable copy.
+/// `row`, dimmed in a portable copy that may not change Windows.
 fn unless_portable(row: AnyElement) -> AnyElement {
-    needs(!crate::paths::is_portable(), row)
+    needs(crate::windows_integration::allowed(), row)
 }
 
 pub(super) fn autostart(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
@@ -195,11 +196,10 @@ pub(super) fn takeover(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElem
     // Off, with its choice kept, while Arke doesn't stay in the background (#2233): it can't
     // answer then, so nothing is registered, and the lines below have nothing to say. Turned on
     // there it keeps Arke running too, and says so first (#2542).
-    // A portable copy never opens folders in Arke, whatever its settings file says (one copied
-    // from a copy that wasn't portable may say on): shown off, so the dimmed switch never looks
-    // on with no way to turn it off.
-    let portable = crate::paths::is_portable();
-    let active = p.s.folders_open_in_arke() && !portable;
+    // A copy that may not change Windows never opens folders in Arke, whatever its settings file
+    // says (one copied from a copy that wasn't portable may say on): shown off, so the dimmed
+    // switch never looks on with no way to turn it off.
+    let active = p.s.folders_open_in_arke() && crate::windows_integration::allowed();
     let row = card(
         Icon::Folder,
         t!("settings.takeover"),
@@ -277,7 +277,7 @@ pub(super) fn win_e(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement 
         // (#34). The choice is kept for when folders open in Arke again.
         switch(
             "win-e",
-            p.s.win_e_opens_arke_now() && !crate::paths::is_portable(),
+            p.s.win_e_opens_arke_now() && crate::windows_integration::allowed(),
             |st| {
                 let on = !st.win_e_opens_arke_now();
                 st.win_e_opens_arke = on;

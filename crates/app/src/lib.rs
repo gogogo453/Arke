@@ -183,6 +183,7 @@ mod uninstall;
 mod video_host;
 mod whats_new;
 mod window_place;
+mod windows_integration;
 mod workspace;
 mod workspace_icon;
 
