@@ -157,7 +157,6 @@ pub(crate) use super::unported::sys::shift_down;
 pub(crate) use arke_platform::windows::takeover::shift_down;
 
 // Process and system
-// Whether the system is shutting down, and whether the network connection is metered
 /// The Windows version, for bug reports; Linux gives its os-release instead (report_page.rs).
 #[cfg(all(not(windows), not(target_os = "linux")))]
 pub(crate) use super::port::sys::windows_version;

@@ -13,7 +13,7 @@
 //! 4. Delete the Start menu and "Start with Windows" shortcuts.
 //! 5. Delete saved SFTP/WebDAV passwords (Credential Manager, `Arke:<host>`).
 //! 6. Clear the taskbar jump list.
-//! 7. Delete `%LOCALAPPDATA%\Arke` (index, log, downloaded updates) and, unless settings are
+//! 7. Delete `%LOCALAPPDATA%\Arke` (index, log) and, unless settings are
 //!    kept, `%APPDATA%\Arke` (settings, workspaces, trusted host keys).
 //! 8. Delete the exe once this process has exited (a hidden `cmd` that retries until the file is
 //!    free), unless Scoop or winget installed it: then the package manager owns it. A copy the
@@ -416,7 +416,7 @@ fn check_exe(exe: &Path) -> Result<(), Refused> {
     Ok(())
 }
 
-/// The `cmd` command line that deletes `exe` (and `exe.old`, left by an update) once nothing runs
+/// The `cmd` command line that deletes `exe` (and `exe.old`, left by an Arke that still updated itself) once nothing runs
 /// it: a running exe can't be deleted, so it retries every second for a minute.
 fn delete_exe_command(exe: &Path) -> String {
     let exe = exe.display();

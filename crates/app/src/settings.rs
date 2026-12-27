@@ -1458,8 +1458,8 @@ pub(crate) struct Settings {
     /// Commands run from the command palette, newest first.
     pub(crate) recent_commands: Vec<String>,
     // The auto-update keys (`update_channel_choice`, `update_auto`, `update_checked`,
-    // `update_dismissed`, `update_route`) are gone with the updater (`CLAUDE.md`). An older file's
-    // values are kept untouched among the unknown keys (`other`) and read by nothing.
+    // `update_dismissed`, `update_route`) and `whats_new_previewed` are gone with the updater
+    // (`CLAUDE.md`). An older file's values are kept untouched among the unknown keys (`other`) and read by nothing.
     /// Windows' RedirectionGuard is on for every program on this PC (a policy): the copy Arke
     /// started again through the desktop shell still had it, so later starts don't try that
     /// (`platform/src/windows/redirection_guard.rs`). Cleared by a start without it. Per machine:
@@ -1473,9 +1473,6 @@ pub(crate) struct Settings {
     /// before Arke 0.4 recorded it).
     pub(crate) whats_new_auto: bool,
     pub(crate) whats_new_seen: Option<String>,
-    /// The update whose page was read before it was installed (`Some("0.12.0")`, from its
-    /// notice, the Updates card or the tray): after restarting into it, only a notice says so.
-    pub(crate) whats_new_previewed: Option<String>,
     /// "Open with": the apps (exe paths) the user added.
     pub(crate) open_with_extra: Vec<PathBuf>,
     /// Start in the background at Windows sign-in, via a shortcut in the Startup folder (no registry).
@@ -1662,7 +1659,6 @@ impl Default for Settings {
             taskbar_pins_id: None,
             whats_new_auto: true,
             whats_new_seen: None,
-            whats_new_previewed: None,
             open_with_extra: Vec::new(),
             show_checkboxes: false,
             status_chip: true,

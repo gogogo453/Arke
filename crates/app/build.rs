@@ -10,7 +10,8 @@
 //!     the Cargo version
 //!   - `ARKE_CHANNEL`: `stable`, `rc`, `nightly`; defaults to `dev`
 //!   - `ARKE_COMMIT`: short commit hash; defaults to asking git
-//!   - `ARKE_RELEASES_REPO`: GitHub repo with releases (`owner/name`); empty disables update checks
+//!   - `ARKE_RELEASES_REPO`: GitHub repo (`owner/name`) for the issue-form links; empty
+//!     leaves them out
 //! - Icon and file version info (`arke.rc` template). The icon is generated from SVG by
 //!   `cargo run -p genicon`.
 

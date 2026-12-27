@@ -200,9 +200,9 @@ fn environment() -> String {
 }
 
 /// Where this copy came from, so a report about a package made elsewhere can be told apart: the
-/// package manager that owns it, or Arke's own download, which updates itself.
+/// package manager that owns it, or this fork's own build, which is only updated by hand.
 fn installed_from(manager: Option<crate::install_info::PackageManager>) -> &'static str {
-    manager.map_or("Arke's download (updates itself)", |manager| manager.name())
+    manager.map_or("own build (updated by hand)", |manager| manager.name())
 }
 
 /// The system's version for the report and the issue form's version field: Windows' build, or on
@@ -1025,7 +1025,7 @@ mod tests {
     fn a_report_names_where_arke_was_installed_from() {
         assert_eq!(installed_from(Some(PackageManager::Aur)), "AUR");
         assert_eq!(installed_from(Some(PackageManager::Apt)), "APT");
-        assert_eq!(installed_from(None), "Arke's download (updates itself)");
+        assert_eq!(installed_from(None), "own build (updated by hand)");
     }
 
     #[test]

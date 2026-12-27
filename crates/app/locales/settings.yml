@@ -7104,23 +7104,23 @@ uninstall.step_jump_list:
   sk: Zoznam odkazov na paneli úloh
   cs: Seznam odkazů na hlavním panelu
 uninstall.step_data:
-  en: "Search index, log and downloaded updates (%{path})"
-  zh-TW: "搜尋索引、記錄與下載的更新（%{path}）"
-  zh-CN: "搜索索引、日志和下载的更新（%{path}）"
-  de: Suchindex, Protokoll und heruntergeladene Updates (%{path})
-  es: Índice de búsqueda, registro y actualizaciones descargadas (%{path})
-  pt-BR: Índice de pesquisa, log e atualizações baixadas (%{path})
-  ja: 検索インデックス、ログ、ダウンロードした更新 (%{path})
-  ru: "Индекс поиска, журнал и скачанные обновления (%{path})"
-  fr: "Index de recherche, journal et mises à jour téléchargées (%{path})"
-  ko: "검색 인덱스, 로그, 다운로드한 업데이트(%{path})"
-  th: "ดัชนีการค้นหา บันทึก และการอัปเดตที่ดาวน์โหลดไว้ (%{path})"
-  vi: Chỉ mục tìm kiếm, nhật ký và các bản cập nhật đã tải xuống (%{path})
-  it: Indice di ricerca, log e aggiornamenti scaricati (%{path})
-  pl: Indeks wyszukiwania, dziennik i pobrane aktualizacje (%{path})
-  uk: Індекс пошуку, журнал і завантажені оновлення (%{path})
-  sk: Index vyhľadávania, záznam a stiahnuté aktualizácie (%{path})
-  cs: Vyhledávací index, protokol a stažené aktualizace (%{path})
+  en: "Search index and log (%{path})"
+  zh-TW: "搜尋索引與記錄（%{path}）"
+  zh-CN: "搜索索引和日志（%{path}）"
+  de: Suchindex und Protokoll (%{path})
+  es: Índice de búsqueda y registro (%{path})
+  pt-BR: Índice de pesquisa e log (%{path})
+  ja: 検索インデックスとログ (%{path})
+  ru: "Индекс поиска и журнал (%{path})"
+  fr: "Index de recherche et journal (%{path})"
+  ko: "검색 인덱스와 로그(%{path})"
+  th: "ดัชนีการค้นหาและบันทึก (%{path})"
+  vi: Chỉ mục tìm kiếm và nhật ký (%{path})
+  it: Indice di ricerca e log (%{path})
+  pl: Indeks wyszukiwania i dziennik (%{path})
+  uk: Індекс пошуку та журнал (%{path})
+  sk: Index vyhľadávania a záznam (%{path})
+  cs: Vyhledávací index a protokol (%{path})
 uninstall.step_settings:
   en: "Settings, favorites, workspaces and trusted hosts (%{path})"
   zh-TW: "設定、最愛、工作區與信任的主機（%{path}）"

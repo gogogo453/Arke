@@ -8,7 +8,8 @@
 pub(crate) const VERSION: &str = env!("ARKE_VERSION");
 /// Short commit hash (empty when built outside git)
 pub(crate) const COMMIT: &str = env!("ARKE_COMMIT");
-/// GitHub repo with releases (`owner/name`); empty disables update checks
+/// GitHub repo (`owner/name`) whose issue forms "Report a problem" and "Suggest an idea" open;
+/// empty leaves them out
 pub(crate) const RELEASES_REPO: &str = env!("ARKE_RELEASES_REPO");
 /// Where Arke's source code is published (Settings › About › Source code).
 pub(crate) const SOURCE_URL: &str = "https://github.com/Koimsurai/Arke";

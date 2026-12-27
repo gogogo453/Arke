@@ -40,6 +40,14 @@ compatibility goal with upstream releases, upstream's update channel or upstream
   reachable network path and fails on machines without one.
 - Lint like CI: `cargo lint` (alias for `clippy --workspace --all-targets -- -D warnings`) and
   `cargo fmt --check`.
+- **Do not run tests that use the real Recycle Bin unless the user asks for it.** They are upstream's
+  and stay in the code. This also covers ones that are not `#[ignore]`d, so don't run the whole
+  `arke-platform` suite: run only the tests related to the change, or leave these out with
+  `cargo test -p arke-platform -- --skip recycl --skip undo_puts_moved_renamed_and_recycled_items_back`.
+  Four of them (`recycle_progress_counts_only_the_selected_items`,
+  `recycle_keeps_going_and_names_what_failed`, `recycling_a_folder_with_unrecyclable_names_says_why`,
+  `long_paths_recycle_and_undo_by_their_real_names`) always fail on the owner's PC: Windows asks to
+  confirm each recycle there, and nobody answers the dialog. That is not a bug in Arke.
 - Tests marked `#[ignore]` that use the **real Recycle Bin** can permanently evict your oldest bin
   items if the bin is full. Don't run `--ignored` on a machine whose bin you care about.
 
@@ -70,13 +78,13 @@ with it: see "Restoring" below).
 | `crates/app/src/update.rs` (network/install parts) | Release check (GitHub REST API, then the `releases.atom` fallback), channel logic (stable/rc/nightly), release picking per arch/kind, resumable download into `%LOCALAPPDATA%\Arke\updates`, `.minisig` and `.sha256` checks, `install`/`swap_in` (exe → `.old`, `.new` → exe), tarball extraction, `restart`, `run_setup` (silent installer), `watch_setup`, `roll_back`, `UpdateState` global, hourly `auto_check`, the signed release-notes fetch. | **Deleted.** What remains of the module was renamed `crates/app/src/install_info.rs` (see "What remains"). |
 | `crates/app/src/update_route.rs` | User-configurable mirror prefix or HTTP proxy for update downloads, with fallback to GitHub. | **Deleted.** |
 | `crates/app/src/update_sig.rs` | Minisign verification of downloads and notes against the built-in upstream key `RWTaWSr3…` (trusted comment binds file name and version). | **Deleted**, along with the `minisign-verify` (and dev `minisign`) dependency of `arke-app`, and `minisign-verify` from the workspace `Cargo.toml`/`Cargo.lock`. `minisign` stays for `tools/xtask`. |
-| `crates/app/src/platform/http.rs`, `platform/linux/http.rs`, `platform/unported.rs` `http` stub | HTTPS GET helpers (WinHTTP; ureq on Linux) used **only** by the updater. | **Deleted.** The `arke-platform` crate's own HTTP code is left in place but unused by the app (WebDAV has its own transport in `arke-remote`). |
+| `crates/app/src/platform/http.rs`, `platform/linux/http.rs`, `platform/unported.rs` `http` stub | HTTPS GET helpers (WinHTTP; ureq on Linux) used **only** by the updater. | **Deleted.** The download client behind them in `arke-platform` (`http.rs`, `windows/http.rs`, `linux/http.rs`) stays exactly as upstream has it, as **dead code on purpose**: it avoids merge conflicts. The app must never call it. WebDAV has its own transport (`arke-remote`'s `http.rs`; `linux/dav.rs`). |
 | After-update restart handoff (`--after-update` argument, `mark_just_updated`, `wait_for_previous`, the start-location override after an update, `clean_up_old` of `arke.exe.old`) | Let the new exe wait for the old one, restore tabs, and clean up the swapped-out binary. | **Deleted.** Start location is now always the user's setting. `--after-update [pid]` is still *accepted and ignored* (`cli::AFTER_UPDATE_ARG`) so an installer run with `/LAUNCH`, or an old taskbar pin, isn't taken for a folder; a pid of 0 still marks a start from Setup. |
 | Localized changelog download (`whats_new::fetch_localized_changelog`) | Fetched `arke-<ver>-changelog.<lang>.md(.minisig)` from GitHub for the What's new page. | **Deleted.** What's new shows the changelog compiled into the exe (unchanged). |
 | What's new "available update" view | Showed the notes of a found-but-not-installed release. | **Deleted.** |
-| Settings › About › Updates UI (`workspace/update_page.rs`) | Channel picker, "Update automatically" toggle, "Check now", "Download and update", "Restart now", download-route row and its text box, sidebar "Restart to update" badge, rail dot, corner "update available" notice card, tray "update available" item, welcome-tip suppression while an update was pending. | **Deleted.** The About › Updates card now only states that this build never checks for, downloads or installs updates (`update.removed`). `open_url` and the plain `button` helper moved to `crates/app/src/workspace/links.rs`. The tray's `TrayCommand::Update` arm is a no-op and `set_update` is never called, so the item never appears (the generic slot stays in the `arke-platform` crate). |
+| Settings › About › Updates UI (`workspace/update_page.rs`) | Channel picker, "Update automatically" toggle, "Check now", "Download and update", "Restart now", download-route row and its text box, sidebar "Restart to update" badge, rail dot, corner "update available" notice card, tray "update available" item, welcome-tip suppression while an update was pending. | **Deleted.** The About › Updates card now only states that this build never checks for, downloads or installs updates (`update.removed`). `open_url` and the plain `button` helper moved to `crates/app/src/workspace/links.rs`. The tray's `TrayCommand::Update` arm is a no-op and `set_update` is never called, so the item never appears (the slot stays in `arke-platform` as upstream has it, dead code on purpose). |
 | Settings keys `update_auto`, `update_channel_choice`, `update_route`, `update_checked`, `update_dismissed` | Persisted updater state. | **Removed from `Settings`.** Old `settings.json` files still load: the values land among the unknown keys (`Settings::other`), are written back unchanged and read by nothing. |
-| Updater-only platform helpers in the app (`connection_metered`, `shutting_down`, `set_thread_background_priority`, `wait_for_process` re-exports; Linux/unported stubs) | Metered-connection check, shutdown detection, background download priority, waiting for the old process. | **Removed from the app.** The `arke-platform` crate keeps its implementations (unused by the app). |
+| Updater-only platform helpers in the app (`connection_metered`, `shutting_down`, `set_thread_background_priority`, `wait_for_process` re-exports; Linux/unported stubs) | Metered-connection check, shutdown detection, background download priority, waiting for the old process. | **Removed from the app.** The `arke-platform` crate keeps its implementations on purpose: they are general system helpers, not update code. |
 | 46 `update.*` UI strings and `whats_new.not_installed(_tag)` in `crates/app/locales/first_run.yml` | Texts of the removed UI. | **Deleted.** Kept: `update.title`, `update.desc` (What's new header), new `update.removed`. |
 | `Stores::UPDATE` redraw flag, `UpdateState`/`Quiet` globals | Redrew windows as the update state changed. | **Deleted** (bit `1 << 10` left unused). |
 
@@ -104,10 +112,6 @@ Not removed (deliberately):
   those links (plain `cargo build`).
 - What's new after a version change: when *you* install a newer build, Arke shows the bundled
   changelog once (`whats_new.rs`), or a corner "Updated to X" notice. No network.
-  (`Settings::whats_new_previewed` is still read but no longer set: only the removed
-  "available update" view set it.)
-- The `arke-platform` crate's generic HTTP clients (`windows/http.rs`, `linux/http.rs`) and tray
-  update slot: library code the app no longer calls.
 - `platform::takeover::give_back_on_quit`: a portable copy that opens folders for Explorer hands them
   back when it quits (upstream feature, not an update step; upstream's update-specific branch is out).
 - The installer (`installer/arke.iss`, upstream's) sets a running exe aside as `arke.exe.kept`. The
@@ -224,8 +228,26 @@ Building blocks to re-add (most can be adapted from the removed code in history)
    add our own key). `i18n/from_files.tsv` lost the entries of removed strings.
 4. **Tests:** all pass except ones that depend on the machine, in crates identical to upstream:
    `arke-core` `a_process_started_meanwhile_…` and `system_libarchive_keeps_unicode_names` (Windows 10's
-   libarchive has no built-in xz), `arke-indexd` `the_process_runs_as_background_work`, four
-   `arke-platform` recycle tests that time out waiting on Windows, and the network shortcut test above.
+   libarchive has no built-in xz), `arke-indexd` `the_process_runs_as_background_work`, the network
+   shortcut test above, and four `arke-platform` Recycle Bin tests (see "Build & test").
 5. **When merging again:** a new caller of `remotes.delete` after a copy is the thing to look for
    (it must go through `delete_copied`), and so is any new use of a deleted updater module. Keep
    `main` identical to upstream; resolve only on `custom`.
+
+### 2026-12-27 — removed the unused leftovers of the updater
+
+1. `arke-platform` stays **exactly as upstream has it**, even where no caller is left: the HTTPS
+   download client (`http.rs`, `windows/http.rs`, `linux/http.rs`), the tray's update slot,
+   `paths::updates_dir`, `connection_metered`, `shutting_down`, `set_thread_background_priority`,
+   `wait_for_process`. So does `arke-remote`'s WinHTTP layer.
+   **Rule (the owner's):** dead code in upstream's files is fine and better than merge conflicts.
+   What matters is that the app never calls it. After a merge, this must print nothing:
+   `git grep -nE "(windows|linux|platform)::http|get_resumed_via|get_text_via|HttpError|set_update\(|updates_dir" -- crates/app`
+2. App: `Settings::whats_new_previewed` (an old file's value stays among the unknown keys),
+   "downloaded updates" in the uninstall list, and the bug report's
+   "Arke's download (updates itself)", now "own build (updated by hand)".
+3. Kept on purpose: the installer's `/LAUNCH` and `/BACKGROUND` branches, `tools/xtask`
+   publish/sign and `.github/workflows` (upstream's, not in the exe), and the ignored
+   `--after-update` argument.
+4. When merging upstream: changes to the app's removed updater files show up as modify/delete
+   conflicts. Keep them deleted, and look for new callers.

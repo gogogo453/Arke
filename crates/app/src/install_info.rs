@@ -146,7 +146,7 @@ const PACKAGED_BY: Option<&str> = option_env!("ARKE_PACKAGED_BY");
 
 /// The file a package puts next to its program's `share` folder to name its kind
 /// (`/usr/share/arke/packaged-by` for `/usr/bin/arke`; `packaging/linux/nfpm.yaml` writes it).
-/// A tarball install has none and updates itself.
+/// A tarball install has none.
 const PACKAGED_BY_FILE: &str = "share/arke/packaged-by";
 
 /// The package manager for `exe` on Linux: the one Arke was compiled for (`built`), else the one
@@ -235,7 +235,7 @@ mod tests {
         let exe = usr.join("bin").join("arke");
         std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
         std::fs::write(&exe, b"").unwrap();
-        // A tarball install has no such file: it updates itself.
+        // A tarball install has no such file.
         assert_eq!(packaged_by(&exe, None, false), None);
         let marker = usr.join(PACKAGED_BY_FILE);
         std::fs::create_dir_all(marker.parent().unwrap()).unwrap();

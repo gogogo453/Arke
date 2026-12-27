@@ -1603,18 +1603,13 @@ impl Workspace {
             return;
         }
         let store = SettingsStore::global(cx);
-        let (seen, previewed, first_run, auto) = {
+        let (seen, first_run, auto) = {
             let store = store.read(cx);
             if !store.loaded {
                 return;
             }
             let s = &store.settings;
-            (
-                s.whats_new_seen.clone(),
-                s.whats_new_previewed.clone(),
-                store.first_run,
-                s.whats_new_auto,
-            )
+            (s.whats_new_seen.clone(), store.first_run, s.whats_new_auto)
         };
         cx.set_global(StartupDone(true));
         let (version, channel) = build(cx);
@@ -1630,10 +1625,7 @@ impl Workspace {
             return;
         }
         // Only now, after an update: reads the changelog.
-        let how = whats_new::show_as(
-            whats_new::highlights_since(seen.as_deref(), &version),
-            previewed.as_deref() == Some(version.as_str()),
-        );
+        let how = whats_new::show_as(whats_new::highlights_since(seen.as_deref(), &version));
         // After this frame, so the restored tabs are in place first.
         cx.defer_in(window, move |this, window, cx| {
             if how == Startup::Show {

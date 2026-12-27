@@ -12,9 +12,7 @@
 //! The first time a stable or RC build runs after an update, Arke says so once
 //! (`Settings::whats_new_seen` remembers the version): an update that brings highlights (the new
 //! version's, or those of a feature release it went past) opens the page, one without (a fix
-//! release) only shows a notice that opens it, and so does a version whose
-//! page was already read before restarting into it (`Settings::whats_new_previewed`). Not on a
-//! first install, not for nightly builds (they come daily) or dev builds, and not when Settings ›
+//! release) only shows a notice that opens it. Not on a first install, not for nightly builds (they come daily) or dev builds, and not when Settings ›
 //! About turns it off. The page is in `workspace/whats_new_page.rs`.
 //!
 //! A version's highlights are cards at the top of the page, each with a picture: a WebP for
@@ -226,10 +224,9 @@ pub(crate) enum Startup {
 }
 
 /// How to show an update [`on_startup`] says to show: the page itself when it brings
-/// highlights ([`highlights_since`]), unless its page was `previewed` (read from the update's
-/// notice before restarting into it); otherwise a notice that opens it.
-pub(crate) const fn show_as(highlights: bool, previewed: bool) -> Startup {
-    if highlights && !previewed {
+/// highlights ([`highlights_since`]), otherwise a notice that opens it.
+pub(crate) const fn show_as(highlights: bool) -> Startup {
+    if highlights {
         Startup::Show
     } else {
         Startup::Notice
@@ -500,14 +497,8 @@ mod tests {
 
     #[test]
     fn only_a_version_with_highlights_opens_the_page() {
-        assert_eq!(show_as(true, false), Startup::Show);
-        assert_eq!(show_as(false, false), Startup::Notice, "a fix release");
-        assert_eq!(
-            show_as(true, true),
-            Startup::Notice,
-            "already read before restarting"
-        );
-        assert_eq!(show_as(false, true), Startup::Notice);
+        assert_eq!(show_as(true), Startup::Show);
+        assert_eq!(show_as(false), Startup::Notice, "a fix release");
     }
 
     #[test]
