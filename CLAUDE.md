@@ -35,6 +35,12 @@ servers and devices (SFTP, FTP, WebDAV, network shares, phones) are not meant by
 5. **Unused upstream code may stay.** Dead code in upstream's files is better than merge conflicts, as
    long as the app never calls it. Don't delete upstream's code or tests just because they are unused.
 6. Keep `SECURITY_AUDIT.md` up to date when a finding is fixed or a new risk is introduced.
+7. **Copyright headers.** Never put `Copyright (C) 2026 Koimsurai` on a file we wrote. A new file of
+   ours starts with `// Copyright (C) 2026 gogogo453` and `// SPDX-License-Identifier: AGPL-3.0-only`
+   (`cargo xtask headers` adds them; a test in `tools/xtask/src/headers.rs` checks). A file that holds
+   code moved from upstream keeps upstream's three header lines, with
+   `// Changes: Copyright (C) 2026 gogogo453` below them. Never remove upstream's copyright from
+   upstream's code.
 
 ## Merging `main` into `custom`
 
@@ -178,7 +184,8 @@ Not removed (deliberately):
   back when it quits (upstream feature, not an update step; upstream's update-specific branch is out).
 - The installer (`installer/arke.iss`, upstream's) sets a running exe aside as `arke.exe.kept`. The
   app no longer cleans that up on start (upstream's updater did); the next Setup or uninstall does.
-- `SOURCE_URL` link to upstream's GitHub in About (a plain link, opened only on click).
+- `SOURCE_URL` link to upstream's GitHub in About (a plain link, opened only on click). Our own
+  repository's address is in `crates/app/src/fork.rs`.
 
 ### Restoring the original mechanism (not recommended)
 
@@ -324,3 +331,11 @@ Building blocks to re-add (most can be adapted from the removed code in history)
 2. `folder_handler.rs`: `--restore-explorer` and the cleanup at a portable copy's start go by this
    copy's own backup in `data` when it made the registration, else by the one in `%APPDATA%\Arke`.
 3. `tools/build-portable.ps1` creates the file unless given `-NoWindowsIntegration`.
+
+### 2026-12-27 — About says this is a fork
+
+Settings › About says under the version that this is an unofficial, modified version of Arke, since
+when, and links to our repository (`crates/app/src/fork.rs`, `settings.fork_note`, `settings.fork_link`).
+NOTICE and section 5 of the license ask for such a note: keep it when merging, and keep upstream's
+copyright line. `TRADEMARK.md`: the fork may keep the Arke name and logo only while we don't publish
+builds of it.

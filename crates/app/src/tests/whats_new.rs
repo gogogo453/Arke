@@ -835,6 +835,28 @@ fn the_about_star_button_only_opens_github(cx: &mut TestAppContext) {
     assert_eq!(settings(cx), before, "no setting changes");
 }
 
+/// Settings › About says this is a fork, above the original's copyright, and its link opens the
+/// fork's repository, not the original's.
+#[gpui::test]
+fn about_says_this_is_a_fork_and_links_to_it(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(3000.)));
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.about"));
+    cx.run_until_parked();
+
+    let note = cx.debug_bounds("about-fork").expect("the fork's line");
+    let copyright = cx.debug_bounds("about-copyright").expect("copyright");
+    assert!(note.bottom() <= copyright.top(), "{note:?} {copyright:?}");
+
+    press_as(cx, "Link", &t!("settings.fork_link"));
+    assert_eq!(opened_urls(cx), [crate::fork::URL]);
+    assert_ne!(crate::fork::URL, crate::build_info::SOURCE_URL);
+}
+
 /// The line at the bottom of What's new only opens the repository in the browser, once:
 /// nothing is written to the settings.
 #[gpui::test]

@@ -173,6 +173,7 @@ fn about_header() -> AnyElement {
                             .into_owned(),
                         )),
                 )
+                .child(about_fork())
                 .child(about_legal())
                 .child(about_star()),
         )
@@ -191,6 +192,28 @@ fn about_star() -> AnyElement {
             t!("settings.star_on_github"),
             |_, _, cx| super::super::links::open_url(crate::build_info::SOURCE_URL, cx),
         ))
+        .into_any_element()
+}
+
+/// Under the version: that this is a modified version of Arke and not the original, with a link to
+/// this fork's repository (`fork.rs`).
+fn about_fork() -> AnyElement {
+    div()
+        .debug_selector(|| "about-fork".to_owned())
+        .pt(theme::s_4())
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_x(theme::s_12())
+        .text_size(theme::fs_13())
+        .child(div().max_w_full().child(readable(
+            t!("settings.fork_note", date = crate::fork::MODIFIED_SINCE).into_owned(),
+        )))
+        .child(
+            crate::components::Link::new("about-fork-link", t!("settings.fork_link").into_owned())
+                .key_stop()
+                .on_click(|_, _, cx| super::super::links::open_url(crate::fork::URL, cx)),
+        )
         .into_any_element()
 }
 

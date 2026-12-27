@@ -1,6 +1,5 @@
-// Copyright (C) 2026 Koimsurai
+// Copyright (C) 2026 gogogo453
 // SPDX-License-Identifier: AGPL-3.0-only
-// Additional terms under section 7 of the license: see NOTICE.
 
 //! Whether this copy of Arke may change Windows: the Start menu and startup shortcuts, the taskbar
 //! jump list, and opening folders and Win+E in place of File Explorer.

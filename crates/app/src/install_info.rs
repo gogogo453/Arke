@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Koimsurai
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
+// Changes: Copyright (C) 2026 gogogo453
 
 //! Read-only facts about how this copy of Arke was installed: by Setup (Inno Setup's uninstaller
 //! sits next to the exe), by Scoop or winget, or by a Linux package manager. Used by Uninstall,

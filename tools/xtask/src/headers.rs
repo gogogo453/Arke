@@ -18,10 +18,17 @@ const HEADER: &str = "\
 // Additional terms under section 7 of the license: see NOTICE.
 ";
 
+/// What a file written for this fork starts with. NOTICE's additional terms are for Koimsurai's
+/// material, so it doesn't name them. A file that holds code moved from upstream's keeps [`HEADER`].
+const FORK_HEADER: &str = "\
+// Copyright (C) 2026 gogogo453
+// SPDX-License-Identifier: AGPL-3.0-only
+";
+
 /// Files adapted from someone else's, which keep the notice they came with.
 const ADAPTED: &[&str] = &["crates/ui/src/text_input.rs"];
 
-/// Adds the header to the files that lack it.
+/// Adds this fork's header to the files that lack one: upstream's files come with theirs.
 pub(crate) fn cmd_headers() -> Result<()> {
     let root = crate::root();
     for file in without_header(&root)? {
@@ -29,7 +36,7 @@ pub(crate) fn cmd_headers() -> Result<()> {
         let text = read(&path)?;
         // As the file ends its lines.
         let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
-        let header = HEADER.replace('\n', eol);
+        let header = FORK_HEADER.replace('\n', eol);
         std::fs::write(&path, format!("{header}{eol}{text}"))
             .with_context(|| format!("writing {}", path.display()))?;
         println!("{file}");
@@ -37,7 +44,7 @@ pub(crate) fn cmd_headers() -> Result<()> {
     Ok(())
 }
 
-/// The Rust files under `crates/` and `tools/` without the header, relative to `root`.
+/// The Rust files under `crates/` and `tools/` without either header, relative to `root`.
 fn without_header(root: &Path) -> Result<Vec<String>> {
     let mut files = Vec::new();
     for dir in ["crates", "tools"] {
@@ -50,9 +57,11 @@ fn without_header(root: &Path) -> Result<Vec<String>> {
             .unwrap_or(&path)
             .to_string_lossy()
             .replace('\\', "/");
-        if !ADAPTED.contains(&name.as_str())
-            && !read(&path)?.replace("\r\n", "\n").starts_with(HEADER)
-        {
+        if ADAPTED.contains(&name.as_str()) {
+            continue;
+        }
+        let text = read(&path)?.replace("\r\n", "\n");
+        if !text.starts_with(HEADER) && !text.starts_with(FORK_HEADER) {
             missing.push(name);
         }
     }
