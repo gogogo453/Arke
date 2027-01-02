@@ -505,6 +505,74 @@ mod shell {
         assert!(!shown.terminal.wants_mouse());
     }
 
+    /// What `path_argument` writes is one argument, the path itself, and inserting it runs nothing.
+    fn paths_come_back(mut shown: Shown) {
+        let out = shown.dir.path().join("out.txt");
+        shown.run(&format!(
+            "function global:put {{ [IO.File]::WriteAllLines('{}', [string[]]$args) }}",
+            out.display().to_string().replace('\'', "''")
+        ));
+        let (prompts, runs) = (shown.folders.len(), shown.runs);
+        shown.terminal.text("put ");
+        for (path, _) in crate::paths::NAMES {
+            let written = crate::path_argument(path).unwrap();
+            shown.terminal.paste(&format!("{written} "));
+        }
+        shown.shows("'~'");
+        assert_eq!((shown.folders.len(), shown.runs), (prompts, runs));
+        assert!(!out.exists());
+        shown.terminal.key("enter", Held::default());
+        shown.until("the prompt", |s| s.folders.len() > prompts);
+        let got = std::fs::read_to_string(out).unwrap();
+        let got: Vec<&str> = got.lines().collect();
+        let wanted: Vec<&str> = crate::paths::NAMES.iter().map(|(path, _)| *path).collect();
+        assert_eq!(got, wanted);
+    }
+
+    #[test]
+    fn a_path_inserted_is_one_argument() {
+        paths_come_back(Shown::new(""));
+    }
+
+    /// With Windows 10's own console its PSReadLine loses Cyrillic capitals under a Cyrillic layout.
+    #[cfg(bundled_console)]
+    #[test]
+    fn a_path_inserted_is_one_argument_in_windows_powershell() {
+        if console().is_none() {
+            return;
+        }
+        paths_come_back(Shown::with(|options| options.shell = windows_powershell()));
+    }
+
+    /// As much as the panel inserts at most goes in within a time one waits for.
+    #[test]
+    fn many_paths_are_inserted_soon() {
+        let mut shown = Shown::new("");
+        let paths = r"C:\some\folder\file.txt ".repeat(32_000 / 25);
+        shown.terminal.paste(&format!("{paths}'end'"));
+        shown.shows("'end'");
+        assert_eq!(shown.runs, 0);
+    }
+
+    /// Only a program that asked for it is told pasted text from keys.
+    #[test]
+    fn a_program_says_whether_it_takes_pastes() {
+        let mut shown = Shown::new("");
+        assert!(!shown.terminal.takes_paste());
+        shown
+            .terminal
+            .text("[Console]::Write([char]27 + '[?2004h'); 'asked'; $null = [Console]::ReadLine(); [Console]::Write([char]27 + '[?2004l')\r");
+        shown.shows("\nasked");
+        // Windows 10's own console keeps that to itself.
+        if console().is_some() && crate::console_version().is_some() {
+            shown.until("the mode", |s| s.terminal.takes_paste());
+        }
+        let prompts = shown.folders.len();
+        shown.terminal.key("enter", Held::default());
+        shown.until("the prompt", |s| s.folders.len() > prompts);
+        assert!(!shown.terminal.takes_paste());
+    }
+
     #[test]
     fn the_shell_learns_its_size() {
         let mut shown = Shown::new("");

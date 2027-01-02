@@ -5,19 +5,21 @@
 //! PowerShell: without the user's profile, and writing neither to their history nor to zoxide's
 //! folders. The screen is read as a screen reader reads it.
 
-use gpui::ClipboardItem;
+use gpui::{ClipboardItem, ExternalPaths, FileDropEvent, Modifiers, MouseButton, point, px};
 
 use super::kit::{change, current, draw, wait};
 use super::screen::{self, Screen};
 use super::*;
 use crate::quit::{self, QuitReason};
-use crate::terminal::{TerminalGoHere, TestShell, ToggleTerminal};
+use crate::terminal::{TerminalGoHere, TerminalInsertSelected, TestShell, ToggleTerminal};
 
 /// Real folders, which the list has too: `one`, `two` and `a [b] c`.
 struct Place {
     dir: tempfile::TempDir,
     root: PathBuf,
     fs: Arc<FakeFs>,
+    /// What would copy, move or open files.
+    system: Arc<FakeShell>,
 }
 
 impl Place {
@@ -33,7 +35,12 @@ impl Place {
             std::fs::create_dir(root.join(name)).unwrap();
             fs.insert_dir(root.join(name), vec![file("x.txt", 1)]);
         }
-        Self { dir, root, fs }
+        Self {
+            dir,
+            root,
+            fs,
+            system: Arc::default(),
+        }
     }
 
     fn shell(&self) -> TestShell {
@@ -64,7 +71,8 @@ impl Place {
         cx: &'a mut TestAppContext,
     ) -> (Entity<Workspace>, &'a mut VisualTestContext) {
         let start = self.root.to_str().unwrap();
-        let (ws, cx) = setup_workspace_with(cx, Arc::clone(&self.fs), Arc::default(), start);
+        let (ws, cx) =
+            setup_workspace_with(cx, Arc::clone(&self.fs), Arc::clone(&self.system), start);
         shows(&ws, cx, &self.root);
         screen::connect(cx);
         (ws, cx)
@@ -128,6 +136,64 @@ fn run_for(cx: &mut VisualTestContext, command: &str, output: &str) {
     cx.simulate_input(command);
     cx.simulate_keystrokes("enter");
     has(cx, output);
+}
+
+/// Waits until what is typed at the prompt is `line`: whatever the width, and spaces at its end
+/// can't be seen.
+fn typed(cx: &mut VisualTestContext, line: &str) {
+    let mut last = String::new();
+    let end = Instant::now() + Duration::from_secs(40);
+    while last.rsplit_once('>').map(|(_, typed)| typed) != Some(line) {
+        assert!(Instant::now() < end, "no {line:?} in {last:?}");
+        std::thread::sleep(Duration::from_millis(5));
+        last = text(cx).unwrap_or_default().replace('\n', "");
+        last.truncate(last.trim_end().len());
+    }
+}
+
+/// Whether the panel's bar says `note`.
+fn noted(cx: &mut VisualTestContext, note: &str) -> bool {
+    Screen::read(cx)
+        .with_role("Alert")
+        .any(|node| node.label() == note)
+}
+
+/// Takes the keyboard to the files, as the command palette does when it closes.
+fn to_the_files(cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes("ctrl-shift-p escape");
+    cx.run_until_parked();
+    assert!(!has_keyboard(cx));
+}
+
+/// Selects the items `names` in the list.
+fn select(ws: &Entity<Workspace>, cx: &mut VisualTestContext, names: &[&str]) {
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    view.update(cx, |view, cx| {
+        view.selection.clear();
+        (view.selection).select_names(names.iter().map(|name| Arc::from(*name)));
+        cx.notify();
+    });
+    cx.run_until_parked();
+}
+
+/// Lets go of `paths`, dragged from another program, on the terminal. Returns what the cursor
+/// showed over it.
+fn drop_on_terminal(
+    cx: &mut VisualTestContext,
+    paths: &[&str],
+) -> Option<crate::platform::DropEffect> {
+    let position = super::kit::bounds(cx, "terminal-screen").center();
+    let _ = crate::platform::sys::take_shown_drop_effect();
+    cx.simulate_event(FileDropEvent::Entered {
+        position,
+        paths: ExternalPaths(paths.iter().map(PathBuf::from).collect()),
+    });
+    cx.simulate_event(FileDropEvent::Pending { position });
+    cx.run_until_parked();
+    let shown = crate::platform::sys::take_shown_drop_effect().flatten();
+    cx.simulate_event(FileDropEvent::Submit { position });
+    cx.run_until_parked();
+    shown
 }
 
 /// Starts a command that doesn't end.
@@ -408,4 +474,175 @@ fn about_says_which_console_is_inside(cx: &mut TestAppContext) {
         .expect("the console's line");
     let fork = cx.debug_bounds("about-fork").expect("the fork's line");
     assert!(fork.bottom() <= drawn.top(), "{fork:?} {drawn:?}");
+}
+
+/// Files of another program let go on the terminal have their paths inserted after what is typed,
+/// and nothing else happens: no Enter, no copy. What the shell can't reach is left out and said.
+#[gpui::test]
+fn files_dropped_from_another_program_are_inserted(cx: &mut TestAppContext) {
+    let place = Place::new();
+    let (ws, cx) = place.terminal(cx);
+    cx.simulate_input("echo ");
+    to_the_files(cx);
+    assert!(!has_keyboard(cx));
+    let shown = drop_on_terminal(cx, &[r"Z:\plain.txt", r"Z:\it's $(1)", r"\\srv\share\a b"]);
+    assert_eq!(shown, Some(crate::platform::DropEffect::Link));
+    let first = r"echo Z:\plain.txt 'Z:\it''s $(1)' '\\srv\share\a b'";
+    typed(cx, first);
+    assert!(has_keyboard(cx), "typing goes on there");
+    assert!(!noted(cx, &t!("terminal.left_out")));
+
+    drop_on_terminal(
+        cx,
+        &[
+            "sftp://me@host/a.txt",
+            "archive://C:/t/pack.zip!/a.txt",
+            r"Z:\b",
+            "::{645FF040-5081-101B-9F08-00AA002F954E}",
+            "Z:\\c\nexit",
+        ],
+    );
+    typed(cx, &format!(r"{first} Z:\b"));
+    assert!(noted(cx, &t!("terminal.left_out")));
+    drop_on_terminal(cx, &["sftp://me@host/a.txt"]);
+    assert!(noted(cx, &t!("terminal.no_path")));
+    typed(cx, &format!(r"{first} Z:\b"));
+    assert!(place.system.ops().is_empty());
+    assert!(ws.update(cx, |ws, cx| !ws.terminal_busy(cx)));
+}
+
+/// An item dragged from Arke's own list: the panel shows it takes it, and only its path goes there.
+#[gpui::test]
+fn an_item_dragged_from_the_list_is_inserted(cx: &mut TestAppContext) {
+    let place = Place::new();
+    let (ws, cx) = place.terminal(cx);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    let (bounds, row) = view.update(cx, |v, _| (v.list_bounds_for_test(), v.row_height()));
+    let start = point(bounds.left() + px(60.), bounds.top() + row * 0.5);
+    let over = super::kit::bounds(cx, "terminal-screen").center();
+    // Shift would move it into a folder.
+    let held = Modifiers::shift();
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+    for to in [
+        start + point(px(30.), px(4.)),
+        over,
+        over + point(px(1.), px(0.)),
+    ] {
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), held);
+    }
+    cx.run_until_parked();
+    assert!(cx.update(|_, cx| cx.has_active_drag() && crate::explorer::drop_over("terminal", cx)));
+    cx.simulate_mouse_up(over + point(px(1.), px(0.)), MouseButton::Left, held);
+    let path = place.root.join("a [b] c");
+    typed(cx, &format!("'{}'", path.display()));
+    assert!(has_keyboard(cx));
+    assert!(place.system.ops().is_empty());
+    shows(&ws, cx, &place.root);
+}
+
+/// The command inserts the paths of the selection, from the files, from the terminal, and by its
+/// button; with nothing selected, or a page shown, it says so and leaves the keyboard alone.
+#[gpui::test]
+fn the_selections_paths_are_inserted(cx: &mut TestAppContext) {
+    let place = Place::new();
+    let (ws, cx) = place.terminal(cx);
+    let (one, odd) = (place.root.join("one"), place.root.join("a [b] c"));
+    let (one, odd) = (one.display(), odd.display());
+    select(&ws, cx, &["one", "a [b] c"]);
+    cx.simulate_keystrokes("alt-`");
+    let both = format!("'{odd}' {one}");
+    typed(cx, &both);
+    to_the_files(cx);
+    select(&ws, cx, &["one"]);
+    cx.simulate_keystrokes("alt-`");
+    typed(cx, &format!("{both} {one}"));
+    assert!(has_keyboard(cx));
+    cx.simulate_keystrokes("escape");
+    typed(cx, "");
+    screen::click(cx, &t!("terminal.insert_selected"));
+    typed(cx, &one.to_string());
+    assert!(has_keyboard(cx));
+
+    to_the_files(cx);
+    select(&ws, cx, &[]);
+    cx.dispatch_action(TerminalInsertSelected);
+    assert!(noted(cx, &t!("terminal.none_selected")));
+    assert!(!has_keyboard(cx));
+    select(&ws, cx, &["one"]);
+    open_home(cx, false);
+    cx.dispatch_action(TerminalInsertSelected);
+    assert!(noted(cx, &t!("terminal.none_selected")));
+    typed(cx, &one.to_string());
+}
+
+/// With the panel closed the command opens it, and the paths wait for the first prompt.
+#[gpui::test]
+fn the_selections_paths_open_the_terminal(cx: &mut TestAppContext) {
+    let place = Place::new();
+    let (ws, cx) = place.window(cx);
+    select(&ws, cx, &["one", "two"]);
+    cx.dispatch_action(TerminalInsertSelected);
+    assert!(has_keyboard(cx));
+    let (one, two) = (place.root.join("one"), place.root.join("two"));
+    typed(cx, &format!("{} {}", one.display(), two.display()));
+    // Closed, the shell goes on, and gets them at once.
+    cx.simulate_keystrokes("escape ctrl-`");
+    assert_eq!(text(cx), None);
+    select(&ws, cx, &["two"]);
+    cx.dispatch_action(TerminalInsertSelected);
+    typed(cx, &two.display().to_string());
+}
+
+/// What is selected on a server isn't inserted as if it were a file here.
+#[gpui::test]
+fn a_servers_items_arent_inserted(cx: &mut TestAppContext) {
+    let place = Place::new();
+    let server = PathBuf::from("sftp://me@host/docs");
+    place.fs.insert_dir(server.clone(), vec![file("a.txt", 1)]);
+    let (ws, cx) = place.terminal(cx);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    view.update(cx, |view, cx| {
+        view.navigate(server.clone(), NavKind::New, cx);
+    });
+    shows(&ws, cx, &server);
+    select(&ws, cx, &["a.txt"]);
+    cx.dispatch_action(TerminalInsertSelected);
+    assert!(noted(cx, &t!("terminal.no_path")));
+    typed(cx, "");
+}
+
+/// A running command gets no paths, which it could take for keys; one that tells a paste from
+/// keys gets them.
+#[gpui::test]
+fn a_running_command_gets_paths_only_as_a_paste(cx: &mut TestAppContext) {
+    let place = Place::new();
+    let (ws, cx) = place.terminal(cx);
+    select(&ws, cx, &["one"]);
+    keep_busy(&ws, cx);
+    cx.simulate_keystrokes("alt-`");
+    assert!(noted(cx, &t!("terminal.insert_busy")));
+    drop_on_terminal(cx, &[r"Z:\a"]);
+    assert!(noted(cx, &t!("terminal.insert_busy")));
+    cx.simulate_keystrokes("ctrl-c");
+    let name = place.root.file_name().unwrap().to_str().unwrap().to_owned();
+    says(cx, &format!("{name}>"));
+    assert!(!text(cx).unwrap().contains(r"Z:\a"));
+
+    if arke_terminal::console_version().is_none() {
+        return;
+    }
+    cx.simulate_input(
+        "[Console]::Write([char]27 + '[?2004h'); 'asks'; \"got <$([Console]::ReadLine())>\"; \
+         [Console]::Write([char]27 + '[?2004l')",
+    );
+    cx.simulate_keystrokes("enter");
+    has(cx, "asks");
+    drop_on_terminal(cx, &[r"Z:\a"]);
+    wait(cx, "the path", |cx| {
+        text(cx).is_some_and(|text| text.contains(r"Z:\a"))
+    });
+    cx.simulate_keystrokes("enter");
+    wait(cx, "what it got", |cx| {
+        text(cx).is_some_and(|text| text.contains("got <") && text.contains(r"Z:\a"))
+    });
 }

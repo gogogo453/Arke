@@ -37,6 +37,13 @@ use crate::workspace::tooltip;
 /// screen again each time.
 const SETTLE: Duration = Duration::from_millis(80);
 
+/// How long a note stays in the bar.
+const NOTED: Duration = Duration::from_secs(8);
+
+/// The most inserted at once, in UTF-16 units: as much as Windows lets a program be started with.
+/// PSReadLine takes seconds over that, and the longer the slower.
+const MOST_INSERTED: usize = 32_000;
+
 /// What the panel asks of its window.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum PanelEvent {
@@ -48,6 +55,8 @@ pub(crate) enum PanelEvent {
     Ended,
     /// "Go to this folder" was pressed.
     GoHere,
+    /// "Insert the paths of the selection" was pressed.
+    InsertSelected,
     /// The panel's close button was pressed.
     Close,
     /// The external terminal is wanted instead.
@@ -117,6 +126,10 @@ pub(crate) struct Panel {
     /// It is in the window.
     shown: bool,
     ask: Option<Ask>,
+    /// Paths inserted before the shell was there: they wait for its first prompt.
+    waiting: String,
+    /// What the bar says for a moment instead of the title.
+    note: Option<(SharedString, Task<()>)>,
     _focus: [Subscription; 2],
     _settings: Subscription,
 }
@@ -160,6 +173,8 @@ impl Panel {
             here: None,
             shown: false,
             ask: None,
+            waiting: String::new(),
+            note: None,
             _focus: [gained, lost],
             _settings: settings,
         }
@@ -260,6 +275,9 @@ impl Panel {
                     Some(Err(why)) => Shell::Failed(why),
                     None => Shell::Failed(t!("terminal.no_shell").into_owned()),
                 };
+                if !on {
+                    this.waiting.clear();
+                }
                 // It may have got another size meanwhile.
                 this.resize(cx);
                 cx.notify();
@@ -293,6 +311,10 @@ impl Panel {
             Event::Prompt(folder) => {
                 let sent = self.sent.take();
                 let first = !std::mem::replace(&mut self.prompted, true);
+                let waiting = std::mem::take(&mut self.waiting);
+                if !waiting.is_empty() {
+                    self.type_text(&waiting, cx);
+                }
                 if folder.is_some() && folder != self.folder {
                     self.folder.clone_from(&folder);
                     // The first one says where it started, and where it was sent Arke is or was.
@@ -313,6 +335,7 @@ impl Panel {
             }
             Event::Exited(code) => {
                 self.frame = None;
+                self.waiting.clear();
                 if self.prompted {
                     self.shell = Shell::Off;
                     cx.emit(PanelEvent::Ended);
@@ -462,6 +485,72 @@ impl Panel {
             terminal.paste(text);
             cx.notify();
         }
+    }
+
+    /// Inserts `paths` where a command is typed, each written for PowerShell, with a space after
+    /// each. Never more than text: nothing here runs anything. `false` when nothing was inserted,
+    /// which the bar then says with the reason.
+    pub(crate) fn insert_paths(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) -> bool {
+        self.note = None;
+        cx.notify();
+        if paths.is_empty() {
+            self.say(t!("terminal.none_selected"), cx);
+            return false;
+        }
+        let mut text = String::new();
+        let mut left_out = false;
+        for path in paths {
+            let written = (path
+                .to_str()
+                .filter(|_| reaches(path) && path.is_absolute()))
+            .and_then(arke_terminal::path_argument);
+            if let Some(written) = written {
+                text.push_str(&written);
+                text.push(' ');
+            } else {
+                left_out = true;
+            }
+        }
+        if text.is_empty() {
+            self.say(t!("terminal.no_path"), cx);
+            return false;
+        }
+        if text.encode_utf16().count() > MOST_INSERTED {
+            self.say(t!("terminal.too_many"), cx);
+            return false;
+        }
+        match &self.shell {
+            Shell::On(terminal) => match terminal.state() {
+                State::Prompt => terminal.paste(&text),
+                // A program that doesn't tell pasted text from keys could do anything with it.
+                State::Running if terminal.takes_paste() => terminal.paste(&text),
+                State::Running => {
+                    self.say(t!("terminal.insert_busy"), cx);
+                    return false;
+                }
+                State::Starting | State::Exited => self.waiting.push_str(&text),
+            },
+            Shell::Off | Shell::Starting => self.waiting.push_str(&text),
+            // The panel says why.
+            Shell::Failed(_) => return true,
+        }
+        if left_out {
+            self.say(t!("terminal.left_out"), cx);
+        }
+        true
+    }
+
+    /// Shows `note` in the bar for a moment.
+    fn say(&mut self, note: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let gone = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(NOTED).await;
+            let _ = this.update(cx, |this, cx| {
+                this.note = None;
+                cx.notify();
+            });
+        });
+        self.note = Some((note.into(), gone));
+        cx.notify();
     }
 
     fn answer(&mut self, paste: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -651,6 +740,8 @@ impl Panel {
         let busy = self.terminal().is_some_and(|t| t.state() == State::Running);
         let follow = Self::settings(cx).follow;
         let go = crate::commands::with_key(t!("terminal.go_here"), "terminal_go_here", cx);
+        let insert = t!("terminal.insert_selected");
+        let insert_key = crate::commands::with_key(insert.clone(), "terminal_insert_selected", cx);
         let close = crate::commands::with_key(t!("terminal.close"), "toggle_terminal", cx);
         div()
             .flex()
@@ -671,14 +762,24 @@ impl Panel {
                         theme::text_muted()
                     }),
             )
-            .child(
-                theme::type_detail(div())
+            .child(match &self.note {
+                Some((note, _)) => theme::type_detail(div())
+                    .id("terminal-note")
+                    .a11y_live(gpui::Role::Alert, note.clone())
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(theme::text())
+                    .child(note.clone())
+                    .into_any_element(),
+                None => theme::type_detail(div())
                     .flex_1()
                     .min_w_0()
                     .truncate()
                     .text_color(theme::text_muted())
-                    .child(title),
-            )
+                    .child(title)
+                    .into_any_element(),
+            })
             .child(
                 Button::new("terminal-go", t!("terminal.go_here"))
                     .variant(ButtonVariant::Quiet)
@@ -686,6 +787,15 @@ impl Panel {
                     .disabled(!self.can_go())
                     .tooltip(tooltip(go))
                     .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(PanelEvent::GoHere))),
+            )
+            .child(
+                IconButton::new("terminal-insert", Icon::FileExt, insert)
+                    .size(IconButtonSize::Medium)
+                    .quiet()
+                    .tooltip(tooltip(insert_key))
+                    .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
+                        cx.emit(PanelEvent::InsertSelected);
+                    })),
             )
             .child(
                 Toggle::new("terminal-follow", Icon::Link, t!("terminal.follow"), follow)

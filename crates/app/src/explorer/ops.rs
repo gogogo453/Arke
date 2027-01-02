@@ -1694,8 +1694,8 @@ impl Explorer {
             .collect()
     }
 
-    /// The paths of the first `most` selected items, for the page around a browser's window.
-    #[cfg(target_family = "wasm")]
+    /// The paths of the first `most` selected items, for the page around a browser's window and for
+    /// the terminal.
     pub(crate) fn selected_paths(&self, most: usize) -> Vec<PathBuf> {
         let targets = self.selected_targets();
         targets

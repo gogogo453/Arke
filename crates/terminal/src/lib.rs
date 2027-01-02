@@ -18,6 +18,7 @@
 
 mod keys;
 mod marks;
+mod paths;
 mod pty;
 mod screen;
 mod shell;
@@ -34,6 +35,7 @@ use alacritty_terminal::term::TermMode;
 use parking_lot::{Mutex, MutexGuard};
 
 pub use keys::{Button, Held, Mouse};
+pub use paths::path_argument;
 pub use pty::Size;
 pub use screen::{Cell, Colour, CursorLook, Frame, Select, Spot, Style, row_text};
 pub use shell::{Shell, find, us_key};
@@ -296,7 +298,21 @@ impl Terminal {
     /// Pastes `text`, without its control characters.
     pub fn paste(&self, text: &str) {
         let mode = self.shared.screen().mode();
-        self.input(keys::paste(text, mode));
+        let mut bytes = keys::paste(text, mode);
+        // Only PowerShell itself: how another program takes them isn't known.
+        if !mode.contains(TermMode::BRACKETED_PASTE)
+            && self.shared.console.takes_records()
+            && self.shared.known.lock().state == State::Prompt
+        {
+            bytes = keys::records(bytes);
+        }
+        self.input(bytes);
+    }
+
+    /// Whether the program asked to be told pasted text from typed: it takes none of it for keys.
+    #[must_use]
+    pub fn takes_paste(&self) -> bool {
+        (self.shared.screen().mode()).contains(TermMode::BRACKETED_PASTE)
     }
 
     /// Hands a mouse event to the program, if it asked for it.

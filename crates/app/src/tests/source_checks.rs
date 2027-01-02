@@ -996,6 +996,12 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
         2,
         "a tab showing a folder, or a page; tabs reordered",
     ),
+    (
+        "workspace/terminal_panel.rs",
+        0,
+        1,
+        "the terminal, which gets the paths",
+    ),
     ("workspace/title_bar.rs", 1, 0, "a tab after the last one"),
 ];
 

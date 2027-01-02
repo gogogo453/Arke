@@ -78,7 +78,10 @@ conflicts, follow it without asking for the rules again.
    `explorer/view/buttons.rs`; quitting asks in our `quit.rs`. A new `window.remove_window()` for a window the user closes
    must be `close_window` instead (`git grep -n "remove_window()" -- crates/app/src`).
    The panel hangs on two lines in `workspace/render.rs` (`over_terminal`, `with_terminal_actions`) and the `terminal` field
-   in `workspace.rs`. If upstream upgrades GPUI, try typing Cyrillic, AltGr and Ctrl+W in the terminal.
+   in `workspace.rs`. Dropping files on it hangs on the `Terminal`/`InsertPaths` arms in `explorer/drop_policy.rs`, on `Added::Paths`
+   and its arms in `explorer/dnd.rs`, and on an entry in `DROPS` (`tests/source_checks.rs`); inserting the selection's paths on
+   `selected_paths` in `explorer/ops.rs`, which upstream builds only for browsers: keep it without that `cfg`.
+   If upstream upgrades GPUI, try typing Cyrillic, AltGr and Ctrl+W in the terminal.
    Tell the owner if NuGet has a newer stable console than `crates/terminal/console/VERSION`; take it only if they want it.
 9. **Check the result:**
    - Nothing of ours is lost: for each file changed on both sides, compare our changes before
@@ -440,3 +443,13 @@ builds of it.
 4. The files are downloaded for a build, not committed: `tools/get-console.ps1`, called by `tools/build-portable.ps1`; `build.rs`
    of `arke-terminal` checks them and builds without them too, with a warning.
 5. `THIRD_PARTY_NOTICES.md` (upstream's file) has a section with the license.
+
+### 2027-01-02 — Paths of files in the terminal
+
+1. Files dropped on the terminal, and the command `terminal_insert_selected` (Alt+\`, a button in the panel), put their paths at the
+   prompt, quoted for PowerShell, never with Enter. New: `crates/terminal/src/paths.rs` and `crates/app/src/terminal/drop.rs`. What is
+   left out and what happens while a command runs: [docs/terminal.md](docs/terminal.md), "Paths of files".
+2. Hooks in upstream's files: `explorer/drop_policy.rs`, `explorer/dnd.rs`, `explorer/ops.rs`, `commands.rs` (one command),
+   `tests/source_checks.rs` and `docs/keyboard.md` (see the merging notes). `crates/platform` is unchanged.
+3. Pasting at the prompt of Windows PowerShell 5.1 no longer loses Cyrillic capitals (`keys::records`).
+4. `SECURITY_AUDIT.md` I10 covers names as input to the shell.

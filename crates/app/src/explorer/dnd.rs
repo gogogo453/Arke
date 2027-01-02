@@ -845,6 +845,7 @@ const fn op_icon(op: Op) -> Icon {
         Op::AddToShelf => Icon::Shelf,
         Op::AddTag => Icon::Tag,
         Op::SetIcon => Icon::Image,
+        Op::InsertPaths => Icon::Terminal,
         Op::OpenBeside => Icon::Split,
         Op::OpenWith => Icon::OpenWith,
         Op::AddFavorite | Op::MoveFavorite => Icon::Pin,
@@ -1537,6 +1538,8 @@ pub(crate) enum Added {
     Tagged(Vec<PathBuf>),
     /// The file to make an icon of.
     Icon(PathBuf),
+    /// The items whose paths to insert.
+    Paths(Vec<PathBuf>),
     /// The folders, in the order of the list they came from.
     Beside(Vec<PathBuf>),
     /// The paths, each with whether it is a folder (when known).
@@ -2321,6 +2324,10 @@ fn carry_out(
                 went_in = true;
             }
         }
+        (Op::InsertPaths, Some(add)) => {
+            finish_drop(cx);
+            add.as_ref()(Added::Paths(Arc::unwrap_or_clone(drag.paths)), window, cx);
+        }
         (Op::OpenBeside, Some(add)) => {
             finish_drop(cx);
             let folders = Arc::unwrap_or_clone(drag.paths);
@@ -2825,6 +2832,7 @@ pub(crate) fn apply(
         | Op::AddToShelf
         | Op::AddTag
         | Op::SetIcon
+        | Op::InsertPaths
         | Op::OpenBeside
         | Op::AddFavorite
         | Op::MoveFavorite

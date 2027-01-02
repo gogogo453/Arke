@@ -44,6 +44,11 @@ unsafe impl Send for Console {}
 unsafe impl Sync for Console {}
 
 impl Console {
+    /// Whether it takes characters as key records (`keys::records`). Windows 10's own shows them as text.
+    pub(crate) const fn takes_records(&self) -> bool {
+        matches!(self.api, Api::Bundled(_))
+    }
+
     pub(crate) fn resize(&self, size: Size) {
         let console = self.open.lock();
         if let Some(console) = *console {

@@ -256,6 +256,12 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::terminal::TerminalGoHere
     ),
     command!(
+        files "terminal_insert_selected",
+        WORKSPACE,
+        ["alt-`"],
+        crate::terminal::TerminalInsertSelected
+    ),
+    command!(
         "new_window",
         WORKSPACE,
         ["ctrl-n"],

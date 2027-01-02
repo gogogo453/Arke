@@ -6,6 +6,7 @@
 //! `arke-terminal`; where the panel goes in the window, and what it has to do with the window's
 //! folders, is `workspace/terminal_panel.rs`.
 
+mod drop;
 mod grid;
 mod panel;
 mod question;
@@ -16,6 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::settings::SettingsStore;
 
+pub(crate) use drop::decide as decide_drop;
 pub(crate) use panel::{Panel, PanelEvent, reaches};
 pub(crate) use question::{Question, Said};
 #[cfg(test)]
@@ -27,7 +29,9 @@ actions!(
         /// Opens the terminal, gives it the keyboard, or closes it when it has that.
         ToggleTerminal,
         /// Takes the terminal to the folder shown.
-        TerminalGoHere
+        TerminalGoHere,
+        /// Inserts the paths of the selected items into the terminal.
+        TerminalInsertSelected
     ]
 );
 

@@ -27,10 +27,36 @@ it again starts a new one. Switching tabs leaves the terminal alone.
   this off. Arke doesn't follow when you went elsewhere, or to another tab, while the command ran.
 - Going to another folder in Arke never moves the shell by itself.
 
+### Paths of files
+
+Two ways to put the full paths of files and folders at the prompt. Both only insert text: what is typed stays, nothing is run,
+and no file is copied, moved or opened. The keyboard goes to the terminal.
+
+- **Drop them on the terminal**, from Arke's list, its shelf, or another program such as File Explorer.
+- **Insert paths of the selection:** Alt+\`, the page button in the panel, or the command of that name in the palette. It takes
+  what is selected in the active pane. The key works from the files and from the terminal, and can be changed in
+  Settings › Shortcuts. If the panel is closed it opens, and the paths come as soon as the shell is ready.
+
+Paths are separated by spaces, with one after the last. A path with anything but letters, digits and `\ / : . _ -` in it is put
+in single quotes, as PowerShell wants them, so that `$`, `;`, `&` or a quote in a name mean nothing.
+
+What can't be inserted is left out, and the panel's bar says so for a few seconds:
+
+- items a program can't reach by a path: on a server or a phone, in an archive, virtual places. Nothing is downloaded for it;
+- names with control characters, such as a line break, which could act as a key;
+- more than 32,000 characters at once: then nothing is inserted.
+
+With nothing selected, or a page such as Home shown, the bar says that and nothing is inserted. Files that exist only for the
+drag (from an archiver or a mail program) and items of the Recycle Bin can't be dropped here.
+
+**While a command runs**, paths are inserted only if the program told the terminal that it can tell a paste from typing (bracketed
+paste). Otherwise the characters would be taken for its keys, so nothing is inserted and the bar says so. The quotes are
+PowerShell's there too.
+
 ### Keys, mouse, clipboard
 
 With the keyboard in the terminal all keys are the shell's, Ctrl+W, Ctrl+T, Ctrl+F, F5 and Ctrl+1 to 9 among them. Arke
-keeps the terminal's two commands, the command palette, and switching to the next and previous tab, whatever their keys are.
+keeps the terminal's three commands, the command palette, and switching to the next and previous tab, whatever their keys are.
 After the palette or a switched tab the keyboard is with the files.
 
 | | |
@@ -65,6 +91,10 @@ Nerd Font. Colors come from Arke's theme, light and dark. The size follows Arke'
 - With Windows 10's own console (see "The console" below for when that one is used), programs don't get the mouse, over a
   pager the wheel scrolls Arke's history, and lazygit and others lose Esc.
 - 10,000 lines are kept above the screen.
+- In an inserted path `[` and `]` are still wildcards to commands that take them in `-Path`: use `-LiteralPath`. To run a script by
+  a path in quotes, put `&` in front of it.
+- Windows PowerShell 5.1 with Windows 10's own console loses Cyrillic capitals from what is pasted or inserted under a Cyrillic
+  layout.
 - The shell can't be another one, and there is one terminal for a window.
 
 ## The console
@@ -95,9 +125,10 @@ the old `VERSION` and `SHA256SUMS` from git and run the script without options.
 - **`crates/terminal`** (`arke-terminal`) knows nothing of Arke or GPUI. `pty` runs a program in a pseudoconsole (ConPTY;
   `pty/windows/bundled.rs` unpacks and loads the newer console),
   `shell` finds PowerShell and makes its command line, `marks` takes our marks out of the output, `screen` is the emulator
-  (around `alacritty_terminal`'s `Term`), `keys` makes the bytes for keys and the mouse, `lib.rs` ties them together.
-- **`crates/app/src/terminal.rs`** and `terminal/`: the panel (`panel.rs`), drawing (`grid.rs`), starting (`start.rs`), and its
-  questions (`question.rs`). Colors: `crates/ui/src/theme/terminal.rs`.
+  (around `alacritty_terminal`'s `Term`), `keys` makes the bytes for keys and the mouse, `paths` quotes a path
+  for PowerShell, `lib.rs` ties them together.
+- **`crates/app/src/terminal.rs`** and `terminal/`: the panel (`panel.rs`), drawing (`grid.rs`), starting (`start.rs`), which
+  drags it takes (`drop.rs`), and its questions (`question.rs`). Colors: `crates/ui/src/theme/terminal.rs`.
 - **`crates/app/src/workspace/terminal_panel.rs`:** the panel's place in the window, which keys the window keeps, following,
   and what is asked at closing.
 - `workspace/settings_panel/terminal.rs`, `locales/terminal.yml`, `tests/terminal.rs`.
@@ -112,6 +143,12 @@ What to know before changing it:
   hence the `ESC 7 ESC 8` behind it.
 - **Going to a folder:** the path is written to a file of the terminal's, and the key Ctrl+Alt+Shift+F12 is sent. The handler reads
   and deletes the file, and does nothing without one. Arke never types a command.
+- **Inserted paths** go the way of a paste (`insert_paths` in `panel.rs`). Every path must pass `path_argument`: it refuses control
+  characters, without which no Enter can come from a name, and PowerShell takes typographic quotes (U+2018 to U+201B) for a quote
+  too. At the prompt, characters outside ASCII go as key records (`keys::records`), or the PSReadLine of Windows PowerShell 5.1
+  loses Cyrillic capitals.
+- **Drops** go through upstream's drop policy like all others (`drop_policy.rs` `Target::Terminal`, decided in our `drop.rs`). The
+  answer to the other program is never "move", or it could delete its originals.
 - **Keys** are taken by `cx.intercept_keystrokes`, before actions. Keys that type text are left to the system's text input
   (`EntityInputHandler`), or dead keys, AltGr and input methods break.
 - **Don't use `alacritty_terminal`'s `tty` and `event_loop`.** `tty` loads `conpty.dll` by name alone, from anywhere on `PATH`. A test
@@ -125,5 +162,4 @@ those of `arke-terminal` run on Windows' own console.
 
 ## Ideas for later
 
-Files dragged into the terminal, pasting the paths of the selection, a "show in Arke" button; several terminals, search in
-the output, links to files, other shells.
+A "show in Arke" button; several terminals, search in the output, links to files, other shells.

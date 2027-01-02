@@ -3,7 +3,8 @@
 
 //! The built-in terminal in the window (`crate::terminal`): where its panel is, which keys the
 //! window keeps while it has the keyboard, and how the folders of the two go together: a button
-//! takes the terminal to the folder shown, and the active pane follows the terminal.
+//! takes the terminal to the folder shown, and the active pane follows the terminal. Files dropped
+//! on the panel, and the selected ones on command, have their paths inserted there.
 
 use std::path::PathBuf;
 
@@ -13,10 +14,13 @@ use gpui::{
 };
 
 use super::Workspace;
+use crate::explorer::drop_policy::Target as DropTarget;
+use crate::explorer::{Added, DropPlace, TakesDrops as _};
 use crate::settings::SettingsStore;
 use crate::splitter::{DragEnd, Splitter};
 use crate::terminal::{
-    Panel, PanelEvent, Question, Said, TerminalGoHere, TerminalSettings, ToggleTerminal, reaches,
+    Panel, PanelEvent, Question, Said, TerminalGoHere, TerminalInsertSelected, TerminalSettings,
+    ToggleTerminal, reaches,
 };
 use crate::theme;
 
@@ -24,6 +28,7 @@ use crate::theme;
 const KEPT: &[&str] = &[
     "toggle_terminal",
     "terminal_go_here",
+    "terminal_insert_selected",
     "command_palette",
     "next_tab",
     "prev_tab",
@@ -146,6 +151,9 @@ impl Workspace {
         .on_action(cx.listener(|this, _: &TerminalGoHere, window, cx| {
             this.terminal_go_here(window, cx);
         }))
+        .on_action(cx.listener(|this, _: &TerminalInsertSelected, window, cx| {
+            this.insert_selected(window, cx);
+        }))
     }
 
     /// `content` with the terminal under it, or as it is while that is closed.
@@ -236,7 +244,12 @@ impl Workspace {
                             .overflow_hidden()
                             .rounded(theme::r_paper())
                             .bg(theme::paper())
-                            .child(panel.clone()),
+                            .child(
+                                div()
+                                    .size_full()
+                                    .drop_target(Self::terminal_drop_place(cx))
+                                    .child(panel.clone()),
+                            ),
                     )
                     .child(edge),
             )
@@ -280,6 +293,43 @@ impl Workspace {
             panel.go_here(cx);
         });
         window.focus(&panel.focus_handle(cx), cx);
+    }
+
+    /// The panel as a place that takes file drags: it gets their paths, and the files stay.
+    fn terminal_drop_place(cx: &Context<Self>) -> DropPlace {
+        let this = cx.weak_entity();
+        DropPlace::new(DropTarget::Terminal, Self::tab_target(&this))
+            .key("terminal")
+            .on_add(move |added, window, cx| {
+                let Added::Paths(paths) = added else {
+                    return;
+                };
+                let _ = this.update(cx, |this, cx| this.insert_paths(&paths, window, cx));
+                // The program the files came from is still in front: typing goes on here.
+                if !window.is_window_active() {
+                    crate::app_windows::bring_to_front(window, None);
+                }
+            })
+    }
+
+    /// Inserts the paths of what is selected in the active pane. A page over it has nothing to
+    /// select.
+    fn insert_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let paths = if self.active_shows_page() {
+            Vec::new()
+        } else {
+            self.active_view().read(cx).selected_paths(usize::MAX)
+        };
+        self.insert_paths(&paths, window, cx);
+    }
+
+    /// Inserts `paths` into the terminal, which opens for it, and gives it the keyboard. When none
+    /// can be inserted the panel says why and the keyboard stays.
+    fn insert_paths(&mut self, paths: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
+        let panel = self.open_terminal_panel(window, cx);
+        if panel.update(cx, |panel, cx| panel.insert_paths(paths, cx)) {
+            window.focus(&panel.focus_handle(cx), cx);
+        }
     }
 
     /// Whether the keyboard is in the terminal's screen.
@@ -354,12 +404,17 @@ impl Workspace {
     ) -> bool {
         let stroke = &event.keystroke;
         // Shortcuts are written for a US keyboard, and this one is next to its 1: on a layout with
-        // a letter there, the key opens and closes the terminal all the same.
+        // a letter there, the key opens and closes the terminal all the same. So does the one that
+        // inserts the selection's paths.
         if let Some(us) = arke_terminal::us_key(&stroke.key) {
             let mut same = stroke.clone();
             us.clone_into(&mut same.key);
             if Self::runs(&["toggle_terminal"], &same, cx) {
                 self.toggle_terminal(window, cx);
+                return true;
+            }
+            if Self::runs(&["terminal_insert_selected"], &same, cx) {
+                self.insert_selected(window, cx);
                 return true;
             }
         }
@@ -412,6 +467,7 @@ impl Workspace {
             }
             PanelEvent::Ended | PanelEvent::Close => self.close_terminal(window, cx),
             PanelEvent::GoHere => self.terminal_go_here(window, cx),
+            PanelEvent::InsertSelected => self.insert_selected(window, cx),
             PanelEvent::Elsewhere => {
                 let view = self.active_view().clone();
                 view.update(cx, |view, _| view.open_terminal(&[]));

@@ -12,6 +12,10 @@ use super::{Size, Start, Started};
 pub(crate) enum Console {}
 
 impl Console {
+    pub(crate) fn takes_records(&self) -> bool {
+        match *self {}
+    }
+
     pub(crate) fn resize(&self, _: Size) {
         match *self {}
     }

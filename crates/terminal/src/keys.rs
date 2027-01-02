@@ -230,6 +230,31 @@ pub(crate) fn paste(text: &str, mode: TermMode) -> Vec<u8> {
     }
 }
 
+/// `bytes` with each character outside ASCII as a key record (`ESC [ key ; scan ; character ; down ;
+/// modifiers ; times _`) without a key or Shift. From the bare character the console makes up the
+/// presses of the keyboard layout in use, and the PSReadLine of Windows PowerShell 5.1 loses most
+/// Cyrillic capitals, as they come with Shift. Each press is followed by its release: the console
+/// makes one of two same presses in a row, and a doubled letter would arrive three times.
+pub(crate) fn records(bytes: Vec<u8>) -> Vec<u8> {
+    use std::fmt::Write as _;
+
+    if bytes.is_ascii() {
+        return bytes;
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let mut out = String::with_capacity(text.len() * 8);
+    for c in text.chars() {
+        if c.is_ascii() {
+            out.push(c);
+            continue;
+        }
+        for unit in c.encode_utf16(&mut [0; 2]) {
+            let _ = write!(out, "\x1b[0;0;{unit};1;0;1_\x1b[0;0;{unit};0;0;1_");
+        }
+    }
+    out.into_bytes()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -355,6 +380,17 @@ mod tests {
         };
         assert_eq!(mouse(down, far, none, click), None);
         assert!(mouse(down, far, none, sgr).is_some());
+    }
+
+    #[test]
+    fn characters_outside_ascii_go_as_records() {
+        assert_eq!(records(b"a b\r".to_vec()), b"a b\r");
+        assert_eq!(
+            records("aД😀".into()),
+            b"a\x1b[0;0;1044;1;0;1_\x1b[0;0;1044;0;0;1_\
+              \x1b[0;0;55357;1;0;1_\x1b[0;0;55357;0;0;1_\
+              \x1b[0;0;56832;1;0;1_\x1b[0;0;56832;0;0;1_"
+        );
     }
 
     #[test]

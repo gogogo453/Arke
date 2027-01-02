@@ -369,6 +369,8 @@ pub(crate) enum Target {
     /// A saved workspace's icon: a picture, an icon, a program or a shortcut let go there becomes
     /// it.
     Workspace,
+    /// The built-in terminal's panel (this fork's, `terminal/drop.rs`): the paths are inserted.
+    Terminal,
     /// A pane's split button.
     Split,
     /// Where folders are added to the favorites and nothing else: a gap between favorites, the
@@ -603,6 +605,8 @@ pub(crate) enum Op {
     AddTag,
     /// The item's picture becomes the workspace's icon; it stays where it is.
     SetIcon,
+    /// The items' paths are inserted into the terminal; they stay where they are.
+    InsertPaths,
     /// The dragged folders open side by side, or the one beside the folder shown.
     OpenBeside,
     /// The program dropped on starts with the files.
@@ -656,6 +660,7 @@ pub(crate) enum Label {
     AddToShelf,
     AddTag,
     SetIcon,
+    InsertPaths,
     AddFavorite,
     Recycle,
     DeletePermanently,
@@ -684,6 +689,7 @@ impl Label {
             Self::AddToShelf => "menu.add_to_shelf",
             Self::AddTag => "tag.add",
             Self::SetIcon => "dnd.set_icon",
+            Self::InsertPaths => "terminal.insert_paths",
             Self::AddFavorite => "sidebar.add_favorite",
             Self::Recycle => "op.recycle",
             Self::DeletePermanently => "recycle.purge",
@@ -765,6 +771,7 @@ impl DropDecision {
             | Op::AddToShelf
             | Op::AddTag
             | Op::SetIcon
+            | Op::InsertPaths
             | Op::OpenBeside
             | Op::OpenWith
             | Op::WaitForShortcut
@@ -835,6 +842,7 @@ fn files(input: &DropInput<'_>) -> DropDecision {
         Target::Shelf => shelf(input),
         Target::Tag => add_tag(input),
         Target::Workspace => set_icon(input),
+        Target::Terminal => crate::terminal::decide_drop(input),
         Target::Split => open_beside(input),
         Target::Back => refused(Some(Label::NoTarget), Some(spring(SpringAction::Back))),
         Target::MoreLevels => refused(Some(Label::NoTarget), Some(spring(SpringAction::Levels))),
@@ -1257,6 +1265,7 @@ fn favorite(target: Target) -> DropDecision {
         | Target::Shelf
         | Target::Tag
         | Target::Workspace
+        | Target::Terminal
         | Target::Split
         | Target::Back
         | Target::MoreLevels
