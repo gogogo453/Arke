@@ -63,6 +63,9 @@ pub struct Options {
     pub size: Size,
     /// A file of this terminal's own, through which it is told where to go. Need not exist.
     pub go_file: PathBuf,
+    /// The folder Microsoft's newer console, which Arke has inside, is unpacked to. Without one, or
+    /// when that fails, it is Windows' own.
+    pub console: Option<PathBuf>,
     /// More arguments for the shell (tests: `-NoProfile`).
     pub arguments: Vec<String>,
     /// A script run before Arke's own (tests: no history).
@@ -179,6 +182,7 @@ impl Terminal {
             folder: options.folder.clone(),
             environment,
             size: options.size,
+            console: options.console.clone(),
         })?;
         let shared = Arc::new(Shared {
             console,
@@ -525,6 +529,20 @@ fn thread(name: &str, run: impl FnOnce() + Send + 'static) -> io::Result<()> {
         .name(name.to_owned())
         .spawn(run)?;
     Ok(())
+}
+
+/// The version of Microsoft's package with the console (`console/VERSION`).
+const CONSOLE_VERSION: &str = include_str!("../console/VERSION");
+
+/// The version of Microsoft's console that is part of this build. `None` without one: for another
+/// processor or system, or its files weren't there.
+#[must_use]
+pub const fn console_version() -> Option<&'static str> {
+    if cfg!(bundled_console) {
+        Some(CONSOLE_VERSION)
+    } else {
+        None
+    }
 }
 
 /// What the shell's marks carry so that no output can pretend to be one.

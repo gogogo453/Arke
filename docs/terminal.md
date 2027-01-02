@@ -62,14 +62,38 @@ Nerd Font. Colors come from Arke's theme, light and dark. The size follows Arke'
 - Under a layout that isn't Latin, Ctrl with a letter does what it does in English, except for keys your profile binds to a
   script block.
 - On Windows 10, Alt with a letter works under such a layout only if the shell was started under a Latin one.
-- Windows 10's console doesn't pass on that a program switched to a full screen or asked for the mouse. So the mouse doesn't
-  reach programs there, and over a pager the wheel scrolls Arke's history: use the pager's keys.
+- With Windows 10's own console (see "The console" below for when that one is used), programs don't get the mouse, over a
+  pager the wheel scrolls Arke's history, and lazygit and others lose Esc.
 - 10,000 lines are kept above the screen.
 - The shell can't be another one, and there is one terminal for a window.
 
+## The console
+
+Between a terminal and the programs in it stands Windows' console, which hands them the keys. Windows 10's is from 2020, and
+loses some: programs that use tcell 3, lazygit among them, don't get Esc. So Arke has Microsoft's newer one inside, the same
+as in Windows Terminal (package [Microsoft.Windows.Console.ConPTY](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY),
+MIT license). When a terminal first opens, Arke unpacks it to the folder `console` among its files (`data\console` in a
+portable copy, else `%LOCALAPPDATA%\Arke\console`). If that fails, Windows' own console is used, and the log says why. Only the
+build for x64 has it. Settings › About says which version is inside.
+
+The two files aren't in the repository, only which ones they are: `VERSION` and `SHA256SUMS` in `crates/terminal/console`.
+`.\tools\get-console.ps1` downloads them there from NuGet and checks their sums and Microsoft's signatures; when they are there
+already, it does nothing. `tools/build-portable.ps1` runs it before each build. A plain `cargo build` doesn't: without the
+files it warns, and the terminal uses Windows' own console. With files other than those listed it stops.
+
+Neither Windows nor Arke updates it. To take a newer version:
+
+1. `.\tools\get-console.ps1 -Update` takes the newest stable version, or `-Version 1.2.3` the one named, and changes `VERSION`
+   and `SHA256SUMS`. Commit those.
+2. `cargo test -p arke-terminal`, then a build as usual. The new Arke unpacks the new version and removes the old one's folder.
+
+Do it when a program misbehaves in the terminal, or when Microsoft fixed a security problem in the console. To go back, take
+the old `VERSION` and `SHA256SUMS` from git and run the script without options.
+
 ## How it is built
 
-- **`crates/terminal`** (`arke-terminal`) knows nothing of Arke or GPUI. `pty` runs a program in a pseudoconsole (ConPTY),
+- **`crates/terminal`** (`arke-terminal`) knows nothing of Arke or GPUI. `pty` runs a program in a pseudoconsole (ConPTY;
+  `pty/windows/bundled.rs` unpacks and loads the newer console),
   `shell` finds PowerShell and makes its command line, `marks` takes our marks out of the output, `screen` is the emulator
   (around `alacritty_terminal`'s `Term`), `keys` makes the bytes for keys and the mouse, `lib.rs` ties them together.
 - **`crates/app/src/terminal.rs`** and `terminal/`: the panel (`panel.rs`), drawing (`grid.rs`), starting (`start.rs`), and its
@@ -91,12 +115,13 @@ What to know before changing it:
 - **Keys** are taken by `cx.intercept_keystrokes`, before actions. Keys that type text are left to the system's text input
   (`EntityInputHandler`), or dead keys, AltGr and input methods break.
 - **Don't use `alacritty_terminal`'s `tty` and `event_loop`.** `tty` loads `conpty.dll` by name alone, from anywhere on `PATH`. A test
-  checks that they aren't named. Don't copy from Zed's terminal: it is GPL-3.0.
+  checks that they aren't named. Ours is loaded by its full path, after its content was compared with what Arke has inside. Don't copy from Zed's terminal: it is GPL-3.0.
 - **The integration API must not reach it:** the commands are `command!(files …)`.
 - The shell isn't in a job that ends its children: what is started from it must outlive it.
 
 **Tests** start a real PowerShell. They use `-NoProfile`, turn PSReadLine's history off and point `_ZO_DATA_DIR` at a temporary
-folder. Keep that in new ones: a test must not write to the history or zoxide's database.
+folder. Keep that in new ones: a test must not write to the history or zoxide's database. With `ARKE_TEST_SYSTEM_CONSOLE=1`
+those of `arke-terminal` run on Windows' own console.
 
 ## Ideas for later
 

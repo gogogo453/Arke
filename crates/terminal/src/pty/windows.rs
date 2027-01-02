@@ -1,10 +1,13 @@
 // Copyright (C) 2026 gogogo453
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Windows' pseudoconsole (ConPTY), through the system's own functions.
+//! Windows' pseudoconsole (ConPTY), of the newer console Arke brings along or the system's
+//! ([`bundled`]).
 //!
 //! `alacritty_terminal` has a ConPTY of its own, which isn't used: it loads `conpty.dll` by its bare
 //! name, so from any folder on `PATH`, and panics when the console can't be made.
+
+mod bundled;
 
 use std::ffi::{OsStr, OsString, c_void};
 use std::fs::File;
@@ -14,10 +17,7 @@ use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _, OwnedHandle};
 
 use parking_lot::Mutex;
 use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
-use windows::Win32::System::Console::{
-    COORD, ClosePseudoConsole, CreatePseudoConsole, HPCON, ResizePseudoConsole,
-    SetConsoleCtrlHandler,
-};
+use windows::Win32::System::Console::{COORD, HPCON, SetConsoleCtrlHandler};
 use windows::Win32::System::Pipes::CreatePipe;
 use windows::Win32::System::Threading::{
     CREATE_UNICODE_ENVIRONMENT, CreateEventW, CreateProcessW, DeleteProcThreadAttributeList,
@@ -29,9 +29,13 @@ use windows::Win32::System::Threading::{
 use windows::core::{PCWSTR, PWSTR};
 
 use super::{Size, Start, Started};
+use bundled::Api;
 
 /// The pseudoconsole. Closing it ends what runs in it.
-pub(crate) struct Console(Mutex<Option<HPCON>>);
+pub(crate) struct Console {
+    api: Api,
+    open: Mutex<Option<HPCON>>,
+}
 
 // SAFETY: the handle names a system object, which any thread may use; the lock keeps a resize and
 // the close apart.
@@ -41,10 +45,10 @@ unsafe impl Sync for Console {}
 
 impl Console {
     pub(crate) fn resize(&self, size: Size) {
-        let console = self.0.lock();
+        let console = self.open.lock();
         if let Some(console) = *console {
-            // SAFETY: the console is open while the lock is held.
-            if let Err(err) = unsafe { ResizePseudoConsole(console, coord(size)) } {
+            // SAFETY: made with these functions, and open while the lock is held.
+            if let Err(err) = unsafe { self.api.resize(console, coord(size)) } {
                 log::warn!("the terminal can't be resized: {err}");
             }
         }
@@ -53,10 +57,10 @@ impl Console {
     /// Ends what runs in the console. Waits until its output is read, so the output must be read
     /// meanwhile, and not from the UI thread.
     pub(crate) fn close(&self) {
-        let console = self.0.lock().take();
+        let console = self.open.lock().take();
         if let Some(console) = console {
             // SAFETY: the handle was just taken out, so it is closed once and not used any more.
-            unsafe { ClosePseudoConsole(console) };
+            unsafe { self.api.close(console) };
         }
     }
 }
@@ -119,16 +123,19 @@ const fn coord(size: Size) -> COORD {
 pub(crate) fn start(start: &Start) -> io::Result<Started> {
     let (console_input, input) = pipe()?;
     let (output, console_output) = pipe()?;
+    let api = Api::find(start.console.as_deref());
     // SAFETY: both handles are open, and the console takes copies of them.
     let console = unsafe {
-        CreatePseudoConsole(
+        api.create(
             coord(start.size),
             handle(&console_input),
             handle(&console_output),
-            0,
         )
     }?;
-    let console = Console(Mutex::new(Some(console)));
+    let console = Console {
+        api,
+        open: Mutex::new(Some(console)),
+    };
     let process = spawn(&console, start);
     // The console has its own: with these open the output would never end.
     drop((console_input, console_output));
@@ -210,7 +217,7 @@ impl Drop for Attributes {
 }
 
 fn spawn(console: &Console, start: &Start) -> io::Result<OwnedHandle> {
-    let Some(console) = *console.0.lock() else {
+    let Some(console) = *console.open.lock() else {
         return Err(io::ErrorKind::BrokenPipe.into());
     };
     let mut attributes = Attributes::of(console)?;

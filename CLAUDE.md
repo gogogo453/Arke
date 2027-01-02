@@ -79,6 +79,7 @@ conflicts, follow it without asking for the rules again.
    must be `close_window` instead (`git grep -n "remove_window()" -- crates/app/src`).
    The panel hangs on two lines in `workspace/render.rs` (`over_terminal`, `with_terminal_actions`) and the `terminal` field
    in `workspace.rs`. If upstream upgrades GPUI, try typing Cyrillic, AltGr and Ctrl+W in the terminal.
+   Tell the owner if NuGet has a newer stable console than `crates/terminal/console/VERSION`; take it only if they want it.
 9. **Check the result:**
    - Nothing of ours is lost: for each file changed on both sides, compare our changes before
      (`git diff <merge base> custom -- <file>`) and after (`git diff main -- <file>`). They may differ
@@ -123,7 +124,9 @@ conflicts, follow it without asking for the rules again.
 - **Built-in terminal** (`crates/terminal`, `crates/app/src/terminal.rs` and `terminal/`, `workspace/terminal_panel.rs`, ours;
   [docs/terminal.md](docs/terminal.md)): a PowerShell in a panel. Its tests (`cargo test -p arke-terminal`, `tests::terminal`)
   start a real shell, without the profile and with PSReadLine's history and zoxide's database kept out of it: never let a
-  test shell write to the owner's.
+  test shell write to the owner's. Microsoft's newer console is inside the exe. Its two files are not in
+  git (the owner's wish; never commit them): `tools/get-console.ps1` downloads the version pinned in `crates/terminal/console`
+  when it isn't there. Run it before building or testing. Change the version only when the owner asks.
 - `cargo xtask build` (upstream's packaging) still works and still reads `repo` from
   `release.toml` (`Koimsurai/Arke`). It no longer affects updates, only the issue-form links.
 - Tests: `cargo test -p arke-app` (large GPUI build). The `arke-remote` crate's tests alone need
@@ -426,3 +429,14 @@ builds of it.
 4. `THIRD_PARTY_LICENSES.md` doesn't have `alacritty_terminal`, `vte`, `cursor-icon`, `home`, `miow`, `rustix-openpty` and
    `signal-hook` 0.4 yet either: run `cargo xtask licenses` before giving a build to anyone.
 5. Left for later: the list at the end of `docs/terminal.md`.
+
+### 2027-01-02 — The terminal's own console
+
+1. Windows 10's console lost Esc in lazygit (tcell 3 reads the key's release, which comes at once, as part of it). Arke now has
+   Microsoft's newer console inside and unpacks it to `console` among its files: `crates/terminal/console`,
+   `crates/terminal/src/pty/windows/bundled.rs`. It also hands programs the mouse. Windows' own is the fallback.
+2. The owner wants nothing more next to `arke.exe`, so it is inside the exe.
+3. Settings › About names the console's version (`settings_panel/terminal.rs` `about_console`, one line in `about.rs`).
+4. The files are downloaded for a build, not committed: `tools/get-console.ps1`, called by `tools/build-portable.ps1`; `build.rs`
+   of `arke-terminal` checks them and builds without them too, with a warning.
+5. `THIRD_PARTY_NOTICES.md` (upstream's file) has a section with the license.

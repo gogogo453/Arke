@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! Settings › Integration › "Terminal": the built-in terminal (`crate::terminal`): whether Arke
-//! follows its folder, and its font.
+//! follows its folder, and its font. And the terminal's line in Settings › About.
 
 use std::borrow::Cow;
 use std::rc::Rc;
 
-use gpui::{AnyElement, Context, SharedString, prelude::*};
+use gpui::{AnyElement, Context, SharedString, div, prelude::*};
 
 use super::registry::{Value, on_off};
-use super::rows::{OptionFont, card, choice_with, set};
+use super::rows::{OptionFont, card, choice_with, readable, set};
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
 use crate::components::Switch;
@@ -35,6 +35,21 @@ pub(super) const FONT: Value = Value {
     },
     report: |_| None,
 };
+
+/// For About: whose console the terminal uses and the version this build has inside. Nothing in a
+/// build without one.
+pub(super) fn about_console() -> Option<AnyElement> {
+    let version = arke_terminal::console_version()?;
+    let line = div()
+        .debug_selector(|| "about-console".to_owned())
+        .max_w_full()
+        .text_size(theme::fs_13())
+        .text_color(theme::text_muted())
+        .child(readable(
+            t!("terminal.about_console", version = version).into_owned(),
+        ));
+    Some(line.into_any_element())
+}
 
 pub(super) fn follow(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     let switch = Switch::new("terminal-follow", p.s.terminal.follow)

@@ -37,6 +37,7 @@ don't keep notes in it.
   right-click the icon and choose "Quit Arke".
 - Plugins go in `data\plugins` (Settings › Integration › Plugins). They are off until you turn them on.
 - Ctrl+\` opens a PowerShell under the files. It uses this computer's PowerShell and your profile there.
+  Microsoft's console, which it needs for that, is inside `arke.exe` and is unpacked to `data\console`.
 - This build never checks for, downloads or installs updates.
 - `arke.exe` isn't digitally signed, so Windows may show a warning on another computer.
 

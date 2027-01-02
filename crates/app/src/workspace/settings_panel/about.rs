@@ -173,6 +173,7 @@ fn about_header() -> AnyElement {
                         )),
                 )
                 .child(about_fork())
+                .children(super::terminal::about_console())
                 .child(about_legal())
                 .child(about_star()),
         )

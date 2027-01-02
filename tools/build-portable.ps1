@@ -70,6 +70,9 @@ $changed = Get-GitText 'status', '--porcelain', '--', '.', ':!CLAUDE.md', ':!SEC
 Write-Host "Building Arke: branch $branch, commit $commit. This can take about 20 minutes."
 if ($changed) { Write-Warning 'The repository has uncommitted changes; they go into this build too.' }
 
+# The terminal's console, which goes into the exe. Downloads it only when it isn't there.
+& (Join-Path $PSScriptRoot 'get-console.ps1')
+
 $target = Join-Path $root 'target'
 Push-Location $root
 try {

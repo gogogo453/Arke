@@ -45,6 +45,7 @@ impl Start {
             folder: PathBuf::new(),
             size: self.size,
             go_file: go_file(),
+            console: console(),
             arguments: Vec::new(),
             first: String::new(),
             environment: Vec::new(),
@@ -74,6 +75,15 @@ impl Start {
 fn why(err: &StartError, program: &Path) -> String {
     let name = program.file_name().unwrap_or_default().to_string_lossy();
     t!("terminal.not_started", name = name, error = err).into_owned()
+}
+
+/// The folder the terminal's console is unpacked to: `console` among Arke's files.
+fn console() -> Option<PathBuf> {
+    // Tests leave the user's alone. One folder for all of them, as it stays in use.
+    if cfg!(test) {
+        return Some(std::env::temp_dir().join("arke-test-console"));
+    }
+    crate::paths::local_dir().map(|dir| dir.join("console"))
 }
 
 /// The file through which a terminal is told where to go: one of its own.

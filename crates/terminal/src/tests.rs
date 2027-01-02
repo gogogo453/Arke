@@ -56,6 +56,14 @@ mod shell {
         dir: tempfile::TempDir,
     }
 
+    /// The console Arke brings along, and with `ARKE_TEST_SYSTEM_CONSOLE` set Windows' own, which
+    /// every test but the one of the newer console's passes too. One folder for all tests: it stays
+    /// in use.
+    fn console() -> Option<PathBuf> {
+        let system = std::env::var_os("ARKE_TEST_SYSTEM_CONSOLE").is_some();
+        (!system).then(|| std::env::temp_dir().join("arke-test-console"))
+    }
+
     /// Nothing of this shell's gets into the user's history or zoxide's folders.
     fn options(dir: &Path, first: &str) -> Options {
         Options {
@@ -63,6 +71,7 @@ mod shell {
             folder: dir.to_owned(),
             size: Size::new(100, 30),
             go_file: dir.join("go.txt"),
+            console: console(),
             arguments: vec!["-NoProfile".to_owned()],
             first: format!(
                 "Set-PSReadLineOption -HistorySaveStyle SaveNothing\n\
@@ -466,6 +475,34 @@ mod shell {
         shown.shows("\nthe end");
         assert!(longest < Duration::from_millis(500), "waited {longest:?}");
         assert!(shown.terminal.frame().history <= 10_000);
+    }
+
+    /// Which Windows 10's console keeps to itself.
+    #[cfg(bundled_console)]
+    #[test]
+    fn a_program_gets_the_mouse_and_the_whole_screen() {
+        if console().is_none() {
+            return;
+        }
+        let mut shown = Shown::new("");
+        let at = crate::Spot { row: 0, column: 0 };
+        let click = crate::Mouse::Down(crate::Button::Left);
+        assert!(!shown.terminal.mouse(click, at, Held::default()));
+        shown.run("echo before");
+        // Put together there, so that the command itself doesn't show it.
+        shown.terminal.text(
+            "$e = [char]27; [Console]::Write(\"$e[?1049h$e[?1000h$e[?1006h\" + 'full' + 'screen'); \
+             $null = [Console]::ReadLine(); [Console]::Write(\"$e[?1006l$e[?1000l$e[?1049l\")\r",
+        );
+        shown.shows("fullscreen");
+        assert!(shown.terminal.wants_mouse());
+        assert!(!shown.screen().contains("before"), "{}", shown.screen());
+        assert!(shown.terminal.mouse(click, at, Held::default()));
+        let prompts = shown.folders.len();
+        shown.terminal.key("enter", Held::default());
+        shown.until("the prompt", |s| s.folders.len() > prompts);
+        shown.shows("before");
+        assert!(!shown.terminal.wants_mouse());
     }
 
     #[test]

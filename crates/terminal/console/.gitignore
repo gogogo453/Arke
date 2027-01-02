@@ -1,0 +1,7 @@
+# Whatever tools/get-console.ps1 downloads here stays out of git. Only what says which files those
+# are is in it.
+/*
+!/.gitignore
+!/LICENSE
+!/SHA256SUMS
+!/VERSION

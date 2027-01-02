@@ -383,3 +383,29 @@ fn an_open_terminal_comes_back(cx: &mut TestAppContext) {
     says(cx, &format!("{name}>"));
     assert!(!has_keyboard(cx));
 }
+
+/// Settings › About names the console this build has inside, and its version; nothing without one.
+#[gpui::test]
+fn about_says_which_console_is_inside(cx: &mut TestAppContext) {
+    let place = Place::new();
+    let (_ws, cx) = place.only_window(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(3000.)));
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.about"));
+    cx.run_until_parked();
+    let Some(version) = arke_terminal::console_version() else {
+        assert_eq!(cx.debug_bounds("about-console"), None);
+        return;
+    };
+    assert_eq!(version, include_str!("../../../terminal/console/VERSION"));
+    let line = t!("terminal.about_console", version = version);
+    assert!(line.contains(version));
+    let screen = Screen::read(cx);
+    assert!(screen.nodes().any(|node| node.value() == line), "{line}");
+    let drawn = cx
+        .debug_bounds("about-console")
+        .expect("the console's line");
+    let fork = cx.debug_bounds("about-fork").expect("the fork's line");
+    assert!(fork.bottom() <= drawn.top(), "{fork:?} {drawn:?}");
+}

@@ -46,6 +46,8 @@ pub(crate) struct Start {
     /// Set on top of Arke's own environment, or taken out of it (`None`).
     pub(crate) environment: Vec<(String, Option<String>)>,
     pub(crate) size: Size,
+    /// Where Arke's own console is kept; `None` is for the system's.
+    pub(crate) console: Option<PathBuf>,
 }
 
 /// What a start gives.
