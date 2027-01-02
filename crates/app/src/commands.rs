@@ -241,6 +241,20 @@ pub(crate) static COMMANDS: &[Command] = &[
         [],
         crate::workspace::OpenTerminal
     ),
+    // The built-in terminal. Among the commands that change files: the integration API must not
+    // reach a shell.
+    command!(
+        files "toggle_terminal",
+        WORKSPACE,
+        ["ctrl-`"],
+        crate::terminal::ToggleTerminal
+    ),
+    command!(
+        files "terminal_go_here",
+        WORKSPACE,
+        [],
+        crate::terminal::TerminalGoHere
+    ),
     command!(
         "new_window",
         WORKSPACE,

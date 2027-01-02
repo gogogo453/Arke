@@ -24,6 +24,7 @@ arke-lang.workspace = true
 arke-notes.workspace = true
 arke-platform.workspace = true
 arke-remote.workspace = true
+arke-terminal.workspace = true
 arke-ui.workspace = true
 # The video host's protocol and loop; on Linux its frames' shared memory (#37)
 arke-video.workspace = true

@@ -450,7 +450,7 @@ impl Workspace {
                 }
                 return;
             }
-            window.remove_window();
+            self.close_window(window, cx);
             return;
         }
         self.remember_closed(ix, cx);

@@ -151,6 +151,8 @@ mod tab_strip;
 mod tabs;
 mod tags;
 mod taken_name;
+#[cfg(windows)]
+mod terminal;
 mod tests_columns;
 mod tests_commands;
 mod tests_home_favorites;

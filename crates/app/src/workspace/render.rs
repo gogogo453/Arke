@@ -222,6 +222,7 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(Self::toggle_takeover))
             .on_action(|_: &super::Quit, _, cx| crate::tray::quit(cx))
+            .map(|root| Self::with_terminal_actions(root, cx))
             .on_action(cx.listener(|this, _: &OpenSetupGuide, window, cx| {
                 this.open_welcome(false, None, window, cx);
             }))
@@ -511,6 +512,7 @@ impl Workspace {
                 .into_any_element(),
             None => content,
         };
+        let content = self.over_terminal(content, window, cx);
         // With nothing to show the sidebar's column isn't drawn (`theme::sidebar_gone`): the
         // window leaves the gap before the paper it leaves after it, its top a drag area as the
         // title row's.

@@ -76,6 +76,7 @@ mod tabghost;
 mod tabmove;
 mod tabs;
 mod tabstrip;
+mod terminal_panel;
 mod title_bar;
 mod tooltips;
 // The uninstaller is Windows-only (`crate::uninstall`).
@@ -99,6 +100,7 @@ pub(crate) use sidebar::{
     reload_remote_everywhere, root_icon,
 };
 pub(crate) use tabmove::MovedTab;
+pub(crate) use terminal_panel::{asks_before_quitting, close_window};
 pub(crate) use tooltips::{
     Tooltip, TooltipBelowExt, below_pointer, heard, tooltip, tooltip_card, tooltip_text,
     tooltips_hidden, wraps_in_tooltip,
@@ -518,6 +520,8 @@ pub(crate) struct Workspace {
     start_clock: StartClock,
     /// What "Read status line" said last (`status_read.rs`).
     status_said: status_read::StatusSaid,
+    /// The built-in terminal (`terminal_panel.rs` keeps it).
+    terminal: terminal_panel::Slot,
 }
 
 impl Workspace {
@@ -761,6 +765,7 @@ impl Workspace {
             look_seen: theme::look(),
             start_clock: StartClock::for_window(started_at),
             status_said: status_read::StatusSaid::default(),
+            terminal: terminal_panel::Slot::new(window, cx),
         };
         let pane = this.make_pane(start_path, bench, started_at, window, cx);
         this.tabs.push(Tab::new(pane));

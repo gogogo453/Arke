@@ -1761,6 +1761,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "web/page.rs WORKER",
         "whether this thread may wait; never drawn",
     ),
+    (
+        "terminal/start.rs NEXT",
+        "numbers the terminals' own files; never drawn",
+    ),
 ];
 
 /// Every static in the app's code outside tests that can change at run time (interior

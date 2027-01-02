@@ -492,7 +492,7 @@ impl Workspace {
                     crate::platform::sys::restore_window(hwnd);
                 }
             }
-            SidebarAction::WindowClose => window.remove_window(),
+            SidebarAction::WindowClose => self.close_window(window, cx),
             SidebarAction::OpenSettings => {
                 self.open_settings(&super::super::OpenSettings, window, cx);
             }

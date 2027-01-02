@@ -19,6 +19,7 @@ use super::rows::{self, group_with, needs};
 use super::{
     Page, SettingsPanel, about, appearance, arrangement, context_menu, files, general,
     own_commands, plugins, reset, search, search_page, shortcuts, sorting, startup, tabs_sidebar,
+    terminal,
 };
 use crate::assets::Icon;
 use crate::settings::{HomePart, Language, NewTabAction, Settings, StartLocation};
@@ -148,6 +149,7 @@ pub(super) enum GroupId {
     WindowsShell,
     Programs,
     Plugins,
+    Terminal,
     AboutHead,
     AboutRows,
     AboutAdvanced,
@@ -328,6 +330,12 @@ pub(super) static GROUPS: &[GroupDef] = &[
         Some("settings.group_programs"),
     ),
     GroupDef::bare(GroupId::Plugins, PageId::Integration),
+    GroupDef::boxed(
+        GroupId::Terminal,
+        PageId::Integration,
+        Some("terminal.title"),
+    )
+    .note("terminal.note"),
     GroupDef::bare(GroupId::AboutHead, PageId::About),
     GroupDef::boxed(GroupId::AboutRows, PageId::About, None),
     GroupDef::boxed(
@@ -357,7 +365,7 @@ pub(super) struct Value {
     /// The value for a problem report ([`report_summary`]), the same in every language. `None`: a
     /// path, a name or a command line of the user's, of which the report only says that it was
     /// changed.
-    report: fn(&Settings) -> Option<String>,
+    pub(super) report: fn(&Settings) -> Option<String>,
 }
 
 /// What a row holds.
@@ -512,7 +520,7 @@ macro_rules! home_part {
 
 /// `value` as a problem report has it. Only for what is `Copy`: a switch, a number, a choice. Text
 /// and paths aren't, so none gets into a report by accident.
-fn said<T: Copy + std::fmt::Debug>(value: T) -> String {
+pub(super) fn said<T: Copy + std::fmt::Debug>(value: T) -> String {
     format!("{value:?}")
 }
 
@@ -1574,6 +1582,24 @@ pub(super) static ROWS: &[Row] = &[
     // A page in a browser has no programs to run.
     .when(|_| cfg!(not(target_family = "wasm")))
     .holds(user_data!(plugins)),
+    Row::new(
+        (P::Integration, G::Terminal, 10),
+        "terminal-follow",
+        "terminal.follow",
+        terminal::follow,
+    )
+    .words(&["terminal", "powershell", "console", "shell"])
+    .when(|_| cfg!(windows))
+    .holds(Holds::Value(terminal::FOLLOW)),
+    Row::new(
+        (P::Integration, G::Terminal, 20),
+        "terminal-font",
+        "terminal.font",
+        terminal::font,
+    )
+    .words(&["terminal", "powershell", "console", "shell"])
+    .when(|_| cfg!(windows))
+    .holds(Holds::Value(terminal::FONT)),
     // About and updates.
     Row::new(
         (P::About, G::AboutHead, 10),

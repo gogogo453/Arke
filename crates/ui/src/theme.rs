@@ -26,6 +26,8 @@ use gpui::{BoxShadow, FontWeight, Hsla, Pixels, Rgba, point, px};
 
 use crate::assets::Icon;
 
+pub mod terminal;
+
 // --- Type ---
 
 /// The UI font Windows 11 uses, the default until [`set_system_fonts`] says otherwise.

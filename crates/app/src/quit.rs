@@ -24,8 +24,23 @@ pub(crate) enum QuitReason {
 
 static QUIT_REASON: AtomicU8 = AtomicU8::new(0);
 
-/// Quits, or once the running file operations are done (`finish_first.rs`).
+/// Quits as [`quit_asked`] does. The user is asked first while a terminal runs a command
+/// (`workspace/terminal_panel.rs`); another process is not kept waiting.
 pub(crate) fn quit(reason: QuitReason, cx: &mut App) {
+    if reason == QuitReason::User {
+        // Later: the window this may come from can't be asked now, and isn't even listed.
+        cx.defer(move |cx| {
+            if !crate::workspace::asks_before_quitting(cx) {
+                quit_asked(reason, cx);
+            }
+        });
+    } else {
+        quit_asked(reason, cx);
+    }
+}
+
+/// Quits, or once the running file operations are done (`finish_first.rs`).
+pub(crate) fn quit_asked(reason: QuitReason, cx: &mut App) {
     if crate::finish_first::busy(cx) {
         crate::finish_first::quit_after(reason, cx);
     } else {

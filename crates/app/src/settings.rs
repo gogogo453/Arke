@@ -1404,6 +1404,8 @@ pub(crate) struct Settings {
     /// The plugins turned on, by id (`plugins.rs`). Neither exported nor imported: a plugin runs
     /// a program, and is turned on where it is installed.
     pub(crate) plugins: Vec<String>,
+    /// The built-in terminal (`terminal.rs`).
+    pub(crate) terminal: crate::terminal::TerminalSettings,
     /// Where each pinned command comes from, learned from the menus seen
     /// (`shell::MenuHandler::owner`): an extension's class id, `verb:<verb>` for a
     /// registry command, `command:{CLSID}` for a packaged app's, `-` for none of those (left to
@@ -1632,6 +1634,7 @@ impl Default for Settings {
             menu_pinned: Vec::new(),
             commands: Vec::new(),
             plugins: Vec::new(),
+            terminal: crate::terminal::TerminalSettings::default(),
             menu_pin_owners: std::collections::BTreeMap::new(),
             menu_pin_verbs: std::collections::BTreeMap::new(),
             menu_pin_types: std::collections::BTreeMap::new(),

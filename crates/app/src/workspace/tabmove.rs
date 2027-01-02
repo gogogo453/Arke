@@ -495,7 +495,7 @@ impl Workspace {
         let Some(ix) = self.tabs.iter().position(|t| t.id == id) else {
             return;
         };
-        if self.tabs.len() == 1 {
+        if self.tabs.len() == 1 && !self.stays_without_tab(window, cx) {
             window.remove_window();
             return;
         }

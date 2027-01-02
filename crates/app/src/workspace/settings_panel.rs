@@ -62,6 +62,7 @@ mod shortcuts;
 mod sorting;
 mod startup;
 mod tabs_sidebar;
+mod terminal;
 mod tiles;
 
 use registry::{PAGES, PageDef};

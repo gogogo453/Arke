@@ -73,7 +73,13 @@ conflicts, follow it without asking for the rules again.
 7. **New uses of `settings.commands` from upstream:** where commands are offered, run or looked up, use
    `settings.all_commands()`, or plugins' commands are missing there
    (`git grep -nE "(settings|s)\.commands\b" -- crates/app/src`).
-8. **Check the result:**
+8. **The terminal:** what closes a window or quits Arke must ask while a command runs in it. In upstream's files that is one
+   line each in `workspace/tabs.rs`, `workspace/tabmove.rs`, `workspace/sidebar/actions.rs` (`WindowClose`) and
+   `explorer/view/buttons.rs`; quitting asks in our `quit.rs`. A new `window.remove_window()` for a window the user closes
+   must be `close_window` instead (`git grep -n "remove_window()" -- crates/app/src`).
+   The panel hangs on two lines in `workspace/render.rs` (`over_terminal`, `with_terminal_actions`) and the `terminal` field
+   in `workspace.rs`. If upstream upgrades GPUI, try typing Cyrillic, AltGr and Ctrl+W in the terminal.
+9. **Check the result:**
    - Nothing of ours is lost: for each file changed on both sides, compare our changes before
      (`git diff <merge base> custom -- <file>`) and after (`git diff main -- <file>`). They may differ
      only where upstream rewrote code that we removed.
@@ -90,8 +96,8 @@ conflicts, follow it without asking for the rules again.
      on purpose.
    - `cargo fmt --check`, `cargo lint`, `cargo test -p xtask` and the tests in "Build & test", without the
      Recycle Bin ones.
-9. Update `SECURITY_AUDIT.md` if the merge touches a finding, and add an entry to the "Change log".
-10. **Commit or push only when the owner asks.** Tell them what was left out of upstream's changes, which
+10. Update `SECURITY_AUDIT.md` if the merge touches a finding, and add an entry to the "Change log".
+11. **Commit or push only when the owner asks.** Tell them what was left out of upstream's changes, which
    tests fail and why, and what was not checked.
 
 ## Build & test (Windows)
@@ -114,6 +120,10 @@ conflicts, follow it without asking for the rules again.
   `plugins` folder next to the settings, off until turned on. Code that offers or looks up the user's commands
   calls `settings.all_commands()`, which has the plugins' too; `settings.commands` is only for editing and storing
   the user's own.
+- **Built-in terminal** (`crates/terminal`, `crates/app/src/terminal.rs` and `terminal/`, `workspace/terminal_panel.rs`, ours;
+  [docs/terminal.md](docs/terminal.md)): a PowerShell in a panel. Its tests (`cargo test -p arke-terminal`, `tests::terminal`)
+  start a real shell, without the profile and with PSReadLine's history and zoxide's database kept out of it: never let a
+  test shell write to the owner's.
 - `cargo xtask build` (upstream's packaging) still works and still reads `repo` from
   `release.toml` (`Koimsurai/Arke`). It no longer affects updates, only the issue-form links.
 - Tests: `cargo test -p arke-app` (large GPUI build). The `arke-remote` crate's tests alone need
@@ -402,3 +412,17 @@ builds of it.
    commands are offered or looked up.
 5. Left for later, when a plugin needs it: events (folder or selection changed), and plugins' own preview,
    columns or pages.
+
+### 2027-01-02 — Built-in terminal
+
+1. New crate `crates/terminal` (the pseudoconsole, the emulator around `alacritty_terminal`, the script PowerShell runs, keys)
+   and in the app `terminal.rs`, `terminal/`, `workspace/terminal_panel.rs`, `workspace/settings_panel/terminal.rs`,
+   `locales/terminal.yml`, `tests/terminal.rs`; colors in `crates/ui/src/theme/terminal.rs`. See [docs/terminal.md](docs/terminal.md).
+2. Upstream's files have only hooks: `workspace.rs` (`mod`, `use`, a field), `workspace/render.rs` (two lines), `commands.rs`
+   (two commands), `settings.rs` and `settings/read.rs` (one field), `settings_panel.rs` and `registry.rs` (a group, two rows),
+   `lib.rs`, `theme.rs`, `tests.rs`, `tests/source_checks.rs` (a list entry), `docs/keyboard.md` (a row), and one line each
+   where a window closes (see the merging notes).
+3. `SECURITY_AUDIT.md` I10. `crates/platform` and `third_party` are unchanged.
+4. `THIRD_PARTY_LICENSES.md` doesn't have `alacritty_terminal`, `vte`, `cursor-icon`, `home`, `miow`, `rustix-openpty` and
+   `signal-hook` 0.4 yet either: run `cargo xtask licenses` before giving a build to anyone.
+5. Left for later: the list at the end of `docs/terminal.md`.

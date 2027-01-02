@@ -36,6 +36,7 @@ don't keep notes in it.
 - After its window closes, Arke may keep running as an icon near the clock. To quit it fully,
   right-click the icon and choose "Quit Arke".
 - Plugins go in `data\plugins` (Settings › Integration › Plugins). They are off until you turn them on.
+- Ctrl+\` opens a PowerShell under the files. It uses this computer's PowerShell and your profile there.
 - This build never checks for, downloads or installs updates.
 - `arke.exe` isn't digitally signed, so Windows may show a warning on another computer.
 

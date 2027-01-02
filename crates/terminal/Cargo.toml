@@ -1,0 +1,43 @@
+[package]
+name = "arke-terminal"
+description = "Arke's built-in terminal without its window: the shell in a pseudoconsole and the screen it draws"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Doc comments here are prose, not examples: no doctests.
+[lib]
+doctest = false
+
+[dependencies]
+# The screen: the grid, its history, the selection and the escape sequence parser. Its `tty` and
+# `event_loop` modules are not used (docs/terminal.md says why; a test checks).
+alacritty_terminal = { version = "0.26", default-features = false }
+base64.workspace = true
+bitflags = "2"
+# The token the shell's marks carry
+getrandom = "0.4"
+log.workspace = true
+parking_lot.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(windows)'.dependencies.windows]
+workspace = true
+features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Console",
+    "Win32_System_Pipes",
+    # Where PowerShell says it is (App Paths)
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    # The letters of the keyboard layouts
+    "Win32_UI_Input_KeyboardAndMouse",
+]
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

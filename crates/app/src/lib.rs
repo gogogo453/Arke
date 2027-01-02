@@ -181,6 +181,7 @@ mod spring;
 mod startup_wait;
 mod system_look;
 mod tags;
+mod terminal;
 #[cfg(windows)]
 mod thumb_host;
 mod touch_hold;

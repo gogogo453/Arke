@@ -10,6 +10,7 @@ members = [
     "crates/notes",
     "crates/platform",
     "crates/remote",
+    "crates/terminal",
     "crates/ui",
     "crates/video",
     "crates/video-host",
@@ -56,6 +57,7 @@ arke-lang = { path = "crates/lang" }
 arke-notes = { path = "crates/notes" }
 arke-platform = { path = "crates/platform" }
 arke-remote = { path = "crates/remote" }
+arke-terminal = { path = "crates/terminal" }
 arke-ui = { path = "crates/ui" }
 arke-video = { path = "crates/video" }
 
