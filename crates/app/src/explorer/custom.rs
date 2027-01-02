@@ -22,7 +22,7 @@ impl Explorer {
         targets: &[(PathBuf, bool)],
         cx: &mut App,
     ) -> Vec<(&'static str, String)> {
-        let commands = &SettingsStore::global(cx).read(cx).settings.commands;
+        let commands = SettingsStore::global(cx).read(cx).settings.all_commands();
         if commands.is_empty() || !self.reaches_programs(targets) {
             return Vec::new();
         }
@@ -59,10 +59,11 @@ impl Explorer {
     /// Runs the command of `key` on `targets`, or on the folder shown when there are none. One
     /// that isn't for them says so.
     pub(super) fn run_custom(&self, key: &str, targets: &[(PathBuf, bool)], cx: &mut App) {
-        let commands = &SettingsStore::global(cx).read(cx).settings.commands;
-        let Some(command) = find(commands, key).cloned() else {
+        let settings = &SettingsStore::global(cx).read(cx).settings;
+        let Some(command) = find(&settings.all_commands(), key).cloned() else {
             return;
         };
+        let plugin = crate::plugins::call(settings, &command);
         let tx = self.events_tx.clone();
         let failed =
             |name: &str, error: &str| t!("owncmd.failed", name = name, error = error).into_owned();
@@ -91,6 +92,10 @@ impl Explorer {
             };
             (vec![here.to_path_buf()], here.to_path_buf())
         };
+        if let Some(call) = plugin {
+            self.run_plugin(call, command.name, items, dir);
+            return;
+        }
         let shell = Arc::clone(&self.services.shell);
         spawn_thread("custom-command", move || {
             if let Err(err) = parsed.run_on(&*shell, &items, &dir) {

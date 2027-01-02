@@ -85,6 +85,7 @@ mod paste_data;
 mod path_bar;
 mod path_edit;
 pub(crate) mod photos;
+mod plugin_run;
 mod point;
 pub(crate) use point::{HoverPick, PointList, stays_picked};
 mod preview;
@@ -481,6 +482,8 @@ pub(crate) enum AppEvent {
     ShellCommandDone,
     /// Status bar message (Ok) or error (Err), already as display text.
     Notice(Result<String, String>),
+    /// A plugin's command asks to show something (`explorer/plugin_run.rs`).
+    Plugin(plugin_run::Asked),
     /// Items made by something other than a file operation (its name's locale key), recorded for
     /// Ctrl+Z.
     Made {

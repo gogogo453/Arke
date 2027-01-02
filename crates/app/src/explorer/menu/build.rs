@@ -399,7 +399,7 @@ impl Explorer {
         let settings = &SettingsStore::global(cx).read(cx).settings;
         let plan = crate::menu_layout::plan(
             &settings.menu_layout,
-            &crate::custom_commands::keys(&settings.commands),
+            &crate::custom_commands::keys(&settings.all_commands()),
             &settings.menu_pinned,
         );
         // Known as the menu opens, so the names under the icons never go while it is open (#2350).
@@ -1568,7 +1568,7 @@ pub(super) fn as_set(
     let settings = &store.read(cx).settings;
     let plan = crate::menu_layout::plan(
         &settings.menu_layout,
-        &crate::custom_commands::keys(&settings.commands),
+        &crate::custom_commands::keys(&settings.all_commands()),
         &settings.menu_pinned,
     );
     let entries = match plan {

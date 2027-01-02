@@ -1086,15 +1086,16 @@ pub(crate) fn rebind(cx: &mut App) {
 
 fn apply(store: &Entity<SettingsStore>, cx: &mut App) {
     let settings = &store.read(cx).settings;
-    set_own(&settings.commands);
+    let commands = settings.all_commands();
+    set_own(&commands);
     let same = cx.try_global::<Applied>().is_some_and(|a| {
         a.0 == settings.shortcuts
-            && (a.1.iter().copied()).eq(settings.commands.iter().map(CustomCommand::key))
+            && (a.1.iter().copied()).eq(commands.iter().map(CustomCommand::key))
     });
     if same {
         return;
     }
-    let own = crate::custom_commands::keys(&settings.commands);
+    let own = crate::custom_commands::keys(&commands);
     let overrides = settings.shortcuts.clone();
     rebuild(&overrides, cx);
     cx.set_global(Applied(overrides, own));

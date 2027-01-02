@@ -154,7 +154,7 @@ impl Explorer {
         for entry in super::submenus::main_rows(&menu.entries) {
             if let MenuEntry::Item(row) = entry
                 && let MenuCommand::Custom(key) = row.command
-                && let Some(command) = crate::custom_commands::find(&settings.commands, key)
+                && let Some(command) = crate::custom_commands::find(&settings.all_commands(), key)
                 && let Ok(line) = command.parsed()
             {
                 programs.push((row.command, line.program));

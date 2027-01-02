@@ -564,9 +564,9 @@ impl Change {
     /// layout is the one that draws this menu as it is, so nothing else in it changes.
     fn of(s: &Settings, kind: MenuKind) -> Self {
         let layout = if s.menu_layout.is_empty() {
-            menu_built_layout(kind, &s.commands, &s.menu_pinned)
+            menu_built_layout(kind, &s.all_commands(), &s.menu_pinned)
         } else {
-            let own = crate::custom_commands::keys(&s.commands);
+            let own = crate::custom_commands::keys(&s.all_commands());
             menu_layout::resolve(&s.menu_layout, &own, &s.menu_pinned)
         };
         Self {
@@ -700,7 +700,7 @@ impl Change {
     }
 
     fn save(self, s: &mut Settings) {
-        let built = menu_built_layout(self.kind, &s.commands, &self.pinned);
+        let built = menu_built_layout(self.kind, &s.all_commands(), &self.pinned);
         s.menu_layout = menu_layout::stored(&self.layout, &built);
         s.menu_hidden = self.hidden;
         s.menu_pinned = self.pinned;
@@ -2668,7 +2668,7 @@ fn hidden_row(s: &Settings, key: &str) -> Option<DraggedRow> {
             in_more: false,
         });
     }
-    if let Some(command) = crate::custom_commands::find(&s.commands, key) {
+    if let Some(command) = crate::custom_commands::find(&s.all_commands(), key) {
         let key = command.key();
         let image = crate::menu_pin_looks::icon(key).map(|icon| icon.shown());
         return Some(DraggedRow {

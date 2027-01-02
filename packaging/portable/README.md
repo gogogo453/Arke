@@ -35,6 +35,7 @@ don't keep notes in it.
   the options on, Arke sets itself up in Windows there too at its first start.
 - After its window closes, Arke may keep running as an icon near the clock. To quit it fully,
   right-click the icon and choose "Quit Arke".
+- Plugins go in `data\plugins` (Settings › Integration › Plugins). They are off until you turn them on.
 - This build never checks for, downloads or installs updates.
 - `arke.exe` isn't digitally signed, so Windows may show a warning on another computer.
 

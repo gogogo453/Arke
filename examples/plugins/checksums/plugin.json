@@ -1,0 +1,9 @@
+{
+  "id": "checksums",
+  "name": "Checksums",
+  "description": "Writes the SHA-256 checksums of the selected files to a text file beside them",
+  "run": ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "checksums.ps1"],
+  "commands": [
+    { "id": "sha256", "name": "Write SHA-256 checksums", "on": ["files"] }
+  ]
+}

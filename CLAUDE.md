@@ -70,7 +70,10 @@ conflicts, follow it without asking for the rules again.
    through `delete_copied`, or a move can delete originals that weren't fully copied.
 6. **New `is_portable()` checks from upstream:** if one guards a change to Windows, use
    `windows_integration::allowed()` there (`git grep -n "is_portable()" -- crates/app/src`).
-7. **Check the result:**
+7. **New uses of `settings.commands` from upstream:** where commands are offered, run or looked up, use
+   `settings.all_commands()`, or plugins' commands are missing there
+   (`git grep -nE "(settings|s)\.commands\b" -- crates/app/src`).
+8. **Check the result:**
    - Nothing of ours is lost: for each file changed on both sides, compare our changes before
      (`git diff <merge base> custom -- <file>`) and after (`git diff main -- <file>`). They may differ
      only where upstream rewrote code that we removed.
@@ -87,8 +90,8 @@ conflicts, follow it without asking for the rules again.
      on purpose.
    - `cargo fmt --check`, `cargo lint`, `cargo test -p xtask` and the tests in "Build & test", without the
      Recycle Bin ones.
-8. Update `SECURITY_AUDIT.md` if the merge touches a finding, and add an entry to the "Change log".
-9. **Commit or push only when the owner asks.** Tell them what was left out of upstream's changes, which
+9. Update `SECURITY_AUDIT.md` if the merge touches a finding, and add an entry to the "Change log".
+10. **Commit or push only when the owner asks.** Tell them what was left out of upstream's changes, which
    tests fail and why, and what was not checked.
 
 ## Build & test (Windows)
@@ -107,6 +110,10 @@ conflicts, follow it without asking for the rules again.
   `windows-integration` next to its exe. Code that asks "may this copy change Windows?" calls
   `windows_integration::allowed()`; `paths::is_portable()` stays for where files are kept, the search
   service (off in every portable copy) and the uninstaller.
+- **Plugins** (`crates/app/src/plugins.rs`, ours; [docs/plugins.md](docs/plugins.md)): programs of their own in the
+  `plugins` folder next to the settings, off until turned on. Code that offers or looks up the user's commands
+  calls `settings.all_commands()`, which has the plugins' too; `settings.commands` is only for editing and storing
+  the user's own.
 - `cargo xtask build` (upstream's packaging) still works and still reads `repo` from
   `release.toml` (`Koimsurai/Arke`). It no longer affects updates, only the issue-form links.
 - Tests: `cargo test -p arke-app` (large GPUI build). The `arke-remote` crate's tests alone need
@@ -381,3 +388,17 @@ builds of it.
 4. `tests/source_checks.rs` lists our `windows_integration.rs ALLOWED`, missing since that file was added.
 5. **Tests:** the only failures left when run alone are the ones named under 0.15.1 (two
    `arke-core` archive tests, the `arke-indexd` one, the network shortcut). The Recycle Bin tests were not run.
+
+### 2027-01-02 — Plugins, first stage: commands
+
+1. New: `crates/app/src/plugins.rs` (the folder, `plugin.json`, running a command), `explorer/plugin_run.rs` (what
+   the answers do in the pane), `workspace/settings_panel/plugins.rs` (Settings › Integration › Plugins),
+   `locales/plugins.yml`, `tests/plugins.rs`, `docs/plugins.md` and `examples/plugins/checksums`.
+2. A plugin is a separate process that gets the request as JSON on standard input and answers with JSON lines:
+   `notice`, `error`, `open`, `select`. Never load plugin code into Arke, and never download or update plugins
+   (standing rules 1 and 3).
+3. `Settings::plugins` holds the ids turned on. It is neither exported nor imported.
+4. In upstream's files only the call sites changed: `settings.commands` became `settings.all_commands()` where
+   commands are offered or looked up.
+5. Left for later, when a plugin needs it: events (folder or selection changed), and plugins' own preview,
+   columns or pages.

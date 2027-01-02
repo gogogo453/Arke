@@ -106,6 +106,7 @@ mod phone_writes;
 mod photo_wall;
 mod place_menus;
 mod place_names;
+mod plugins;
 mod popup_menus;
 mod preview_info;
 mod preview_markdown;

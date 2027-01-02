@@ -18,7 +18,7 @@ use gpui::{AnyElement, Context, div, prelude::*};
 use super::rows::{self, group_with, needs};
 use super::{
     Page, SettingsPanel, about, appearance, arrangement, context_menu, files, general,
-    own_commands, reset, search, search_page, shortcuts, sorting, startup, tabs_sidebar,
+    own_commands, plugins, reset, search, search_page, shortcuts, sorting, startup, tabs_sidebar,
 };
 use crate::assets::Icon;
 use crate::settings::{HomePart, Language, NewTabAction, Settings, StartLocation};
@@ -147,6 +147,7 @@ pub(super) enum GroupId {
     IntegrationNote,
     WindowsShell,
     Programs,
+    Plugins,
     AboutHead,
     AboutRows,
     AboutAdvanced,
@@ -326,6 +327,7 @@ pub(super) static GROUPS: &[GroupDef] = &[
         PageId::Integration,
         Some("settings.group_programs"),
     ),
+    GroupDef::bare(GroupId::Plugins, PageId::Integration),
     GroupDef::bare(GroupId::AboutHead, PageId::About),
     GroupDef::boxed(GroupId::AboutRows, PageId::About, None),
     GroupDef::boxed(
@@ -1562,6 +1564,16 @@ pub(super) static ROWS: &[Row] = &[
         files::external_copy,
     )
     .holds(private!(external_copy, |s| command_words(&s.external_copy))),
+    Row::new(
+        (P::Integration, G::Plugins, 10),
+        "plugins",
+        "plugins.title",
+        plugins::draw,
+    )
+    .words(&["extension", "add-on", "script"])
+    // A page in a browser has no programs to run.
+    .when(|_| cfg!(not(target_family = "wasm")))
+    .holds(user_data!(plugins)),
     // About and updates.
     Row::new(
         (P::About, G::AboutHead, 10),

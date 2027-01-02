@@ -52,6 +52,7 @@ mod exclude_box;
 mod files;
 mod general;
 mod own_commands;
+mod plugins;
 mod registry;
 mod reset;
 mod rows;

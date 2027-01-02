@@ -155,6 +155,7 @@ use platform::paths;
 mod pick_file;
 mod place_names;
 mod platform;
+mod plugins;
 mod prefs;
 mod press_guard;
 mod properties;
@@ -782,6 +783,7 @@ fn app_main(mut args: Args) {
         if !benchmarking {
             // After the first window: gives caches back when the system is short of memory.
             low_memory::watch(cx);
+            plugins::load(cx);
             prewarm_shell_host();
             // What the system drive's Recycle Bin holds, for the first delete (#379).
             platform::sys::warm_up_recycle_bin();

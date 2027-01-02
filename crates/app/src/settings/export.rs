@@ -75,6 +75,8 @@ impl Settings {
         let mut out = self.clone();
         out.redirection_guard_by_policy = false;
         out.taskbar_pins_id = None;
+        out.plugins.clear();
+        out.kept.remove("plugins");
         out
     }
 
@@ -95,9 +97,10 @@ impl Settings {
         }
         from.redirection_guard_by_policy = self.redirection_guard_by_policy;
         from.taskbar_pins_id.clone_from(&self.taskbar_pins_id);
+        from.plugins.clone_from(&self.plugins);
         from.tags = self.with_tags_of(std::mem::take(&mut from.tags));
         // The entries that can't be read belong to the lists that stay.
-        for key in ["commands", "open_with_extra", "tags"] {
+        for key in ["commands", "open_with_extra", "plugins", "tags"] {
             from.kept.remove(key);
             if let Some(own) = self.kept.get(key) {
                 from.kept.insert(key.to_owned(), own.clone());

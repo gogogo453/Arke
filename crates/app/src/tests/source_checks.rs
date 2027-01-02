@@ -1662,6 +1662,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
          video)",
     ),
     (
+        "plugins.rs FOUND",
+        "the plugins found; what draws from it follows the settings, which are notified as it changes",
+    ),
+    (
         "windows_integration.rs ALLOWED",
         "whether a portable copy may change Windows, read once",
     ),

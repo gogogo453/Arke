@@ -37,7 +37,7 @@
 | L3 | Low | Confirmed (conditional) | External-program templates: crafted file names can inject commands if the configured program is a `.bat`/`.cmd` |
 | L4 | Low | Theoretical | Permanent-delete walk is path-based (TOCTOU junction swap) |
 | L5 | Low | Confirmed | tar.exe fallback's staging folder name is fixed and removed recursively |
-| I1–I8 | Info | — | See §2.3 |
+| I1–I9 | Info | — | See §2.3 |
 
 No **Critical** or **High** issues were identified.
 
@@ -54,7 +54,7 @@ These were checked specifically:
 | Build scripts | Benign. They emit env vars (version, channel, commit, release repo), pack changelogs/locales with zlib, embed the Windows resource, and add `/DELAYLOAD` link args. The only process they run is `git rev-parse` (app) and `where.exe fxc.exe` (vendored GPUI shader compile, release only). No network access. | `crates/app/build.rs`, `crates/core/build.rs`, `crates/indexd/build.rs`, `crates/platform/build.rs`, `crates/remote/build.rs`, `third_party/gpui-pre/build.rs`, `third_party/gpui-pre-windows/build.rs` |
 | Embedded blobs | Only icons, SVGs, What's-new WebP images and compressed docs/locales generated at build time. No long base64/opaque payloads in source. | pattern scan for `include_bytes!` and long base64 literals |
 | Hidden switches | Every `ARKE_*` env var is a test/bench/debug toggle (`ARKE_TEST_*`, `ARKE_NO_TRAY`, `ARKE_THEME`, `ARKE_LANG`, …). None enables network, remote control or privilege. | env-var scan across `crates/` |
-| Dynamic code loading | No plugin system and no loading of user-supplied code. `LoadLibrary` is limited to System32 (`archiveint.dll`, delay-loaded system DLLs). | `crates/core/src/archive/libarchive.rs:65`, `crates/app/build.rs` (`DELAY_LOADED`) |
+| Dynamic code loading | No loading of user-supplied code into Arke. *(As audited there was no plugin system; the fork has one since, whose plugins are processes of their own: I9.)* `LoadLibrary` is limited to System32 (`archiveint.dll`, delay-loaded system DLLs). | `crates/core/src/archive/libarchive.rs:65`, `crates/app/build.rs` (`DELAY_LOADED`) |
 | Global keyboard hook | A `WH_KEYBOARD_LL` hook exists only to catch **Win+E** when "open folders in Arke" is on and Windows' direct-launch path is active. The callback records only timestamps and whether Win/E/Shift/Ctrl/Alt were held. **It is not a keylogger.** | `crates/platform/src/windows/e_hook.rs:1-40, 688-760, 384-404` |
 | Antivirus enumeration | `WSCProductList` is read **only** to fill the user-initiated bug report (see L1). | `crates/platform/src/windows/diagnostics.rs:65-95`, `crates/app/src/workspace/report_page.rs:257` |
 | TLS | No certificate-validation bypass anywhere (no `SECURITY_FLAG_IGNORE_*`, no `danger_accept_*`). WinHTTP uses the system store. Linux uses rustls + platform verifier. | repository-wide search; `crates/remote/src/http.rs` |
@@ -103,6 +103,7 @@ These were checked specifically:
 | I6 | **Credentials.** SFTP/WebDAV passwords are kept in Windows Credential Manager under an `Arke:` prefix. SSH host keys are TOFU in Arke's own `known_hosts`. Changed keys are refused and host certificates rejected. WebDAV refuses Basic auth over plain HTTP except to loopback or a per-location opt-in. Redirects never go https→http and never forward credentials to another host. | `crates/remote/src/creds.rs`, `crates/remote/src/known_hosts.rs`, `crates/remote/src/sftp.rs:75-96`, `crates/remote/src/dav.rs:5-6, 255-270`, `crates/remote/src/redirect.rs:1-7` |
 | I7 | **Previews do not fetch remote content.** Markdown images load only from the document's folder (no `http(s)://`, no UNC, no absolute paths). Office XML is read without DTD or entity expansion (quick-xml). | `crates/app/src/explorer/preview/load.rs` (`markdown_picture`), `crates/app/src/explorer/preview/markdown.rs` |
 | I8 | **Stale doc comment.** `update.rs:499` and `update_quiet.rs:4-6` say downloads are "verified against SHA-256". The real check is the minisign signature (`update.rs:556-571`), which is stronger. | — |
+| I9 | **Plugins** (this fork, added 2027-01-02). A plugin is a program the user puts in the `plugins` folder; it runs with all the user's rights, network included, and is **not sandboxed**. Its own process only protects Arke from crashes. Hardening: off until turned on in Settings, started only when one of its commands is used, never turned on by imported settings, nothing downloaded or updated by Arke. Paths go to it as JSON on standard input, never on a command line, so file names can't inject commands into a batch file (compare L3). Its answers can only show a message, open a local folder or select items; message length and line length are limited. Remaining risk: a plugin is trusted by its `id`, so whoever can write to the `plugins` folder can change what an enabled one runs (they could change the settings or a portable `arke.exe` as well). An `open` of a UNC path makes Arke contact that host, as in I1. | `crates/app/src/plugins.rs`, `crates/app/src/explorer/plugin_run.rs`, `docs/plugins.md` |
 
 ---
 

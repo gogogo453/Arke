@@ -235,6 +235,7 @@ impl Explorer {
                 self.notice.text = Some(msg);
                 cx.notify();
             }
+            AppEvent::Plugin(asked) => self.handle_plugin(asked, cx),
             AppEvent::Made { verb, items } => {
                 let undo = crate::shell::Undo::Remove(items);
                 super::ops::UndoHistory::push(cx, verb, undo, None, true);

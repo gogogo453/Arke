@@ -204,9 +204,10 @@ pub(crate) fn built_layout(kind: MenuKind, own: &[CustomCommand], pinned: &[Stri
 /// in Settings' box), the icon row first, as the menu opening down from the pointer has it.
 pub(crate) fn sample(kind: MenuKind, settings: &Settings) -> Vec<Shown> {
     let pinned = &settings.menu_pinned;
-    let own = crate::custom_commands::keys(&settings.commands);
+    let commands = settings.all_commands();
+    let own = crate::custom_commands::keys(&commands);
     let plan = menu_layout::plan(&settings.menu_layout, &own, pinned);
-    let mut built = kind.built_with(&settings.commands);
+    let mut built = kind.built_with(&commands);
     if !settings.tags_on {
         built.retain(|entry| !is_tags(entry));
     }
