@@ -9,7 +9,6 @@
 use std::borrow::Cow;
 
 use gpui::{AnyElement, ClickEvent, Context, div, prelude::*};
-use rust_i18n::t;
 
 use super::rows::{card, readable, sub_row_from, switch, text_button, under_title};
 use super::{Page, SettingsEvent, SettingsPanel};

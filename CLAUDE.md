@@ -44,25 +44,36 @@ servers and devices (SFTP, FTP, WebDAV, network shares, phones) are not meant by
 
 ## Merging `main` into `custom`
 
-When the task is to merge upstream or to resolve its conflicts:
+This is the whole instruction for a merge: when the task is to merge upstream or to resolve its
+conflicts, follow it without asking for the rules again.
 
 1. **Work only on `custom`.** Check `git branch --show-current` and `git status` first: the owner may have
    started the merge already, and then only the conflicts are left. Otherwise run `git merge main`.
    Take `main` as it is locally; the owner has already brought it up to date.
 2. **Keep our functionality.** Never settle a conflict by taking upstream's side of a whole file
    without looking at what we changed in it (`git diff <merge base> custom -- <file>`). The
-   "Change log" below says what we changed and why.
+   "Change log" below says what we changed and why. A file upstream deleted or moved (`UD` in
+   `git status`) may hold a change of ours: carry it over to where the code went.
 3. **Keep the updater out.** The deleted files (table in "What is removed") show up as modify/delete
    conflicts: keep them deleted. Leave new updater hooks out of code that is otherwise merged: update
    cards and badges, `update_*` settings, `update.*` strings, restarting after an update, silent installer
    flags, keys. Code that merged *without* a conflict can bring them in too, so check it as well.
+   That also goes for Arke renaming or swapping its own exe (rule 1), such as `take_name_back`. What
+   is left without a caller stays, with `#[expect(dead_code, reason = "...")]` for the lint.
+   Look at what upstream changed in the deleted files too (`git diff <merge base> main -- <file>`):
+   a fix to install detection belongs in `install_info.rs`, one to quitting in `quit.rs`.
 4. **Take upstream's version where we have no changes of our own**, `crates/platform` above all: it is
    identical to upstream.
+   `Cargo.lock`: take `main`'s (`git checkout main -- Cargo.lock`), then run `cargo metadata`, which
+   puts our dependencies back and drops the updater's.
 5. **Remote moves (M2/M3):** look for new callers of `remotes.delete` after a copy. They must go
    through `delete_copied`, or a move can delete originals that weren't fully copied.
 6. **New `is_portable()` checks from upstream:** if one guards a change to Windows, use
    `windows_integration::allowed()` there (`git grep -n "is_portable()" -- crates/app/src`).
 7. **Check the result:**
+   - Nothing of ours is lost: for each file changed on both sides, compare our changes before
+     (`git diff <merge base> custom -- <file>`) and after (`git diff main -- <file>`). They may differ
+     only where upstream rewrote code that we removed.
    - These two must print nothing:
      ```
      git ls-files -- "crates/app/src/update*.rs" crates/app/src/platform/http.rs crates/app/src/platform/linux/http.rs crates/app/src/tests/quiet_update.rs crates/app/src/workspace/update_page.rs
@@ -104,7 +115,7 @@ When the task is to merge upstream or to resolve its conflicts:
 - CI runs the app tests with `cargo nextest` (one process per test). Under plain `cargo test`,
   about 90 GPUI tests fail because they share process-wide globals, and they pass when run alone
   (`<test exe> --exact <name>`). Use nextest, or rerun failures one by one, before calling a
-  failure real. `platform::windows::shortcut_tests::a_shortcut_to_a_server_is_read` needs a
+  failure real (nextest isn't installed on the owner's PC). `platform::windows::shortcut_tests::a_shortcut_to_a_server_is_read` needs a
   reachable network path and fails on machines without one.
 - Lint like CI: `cargo lint` (alias for `clippy --workspace --all-targets -- -D warnings`) and
   `cargo fmt --check`.
@@ -355,3 +366,18 @@ builds of it.
    Windows 10 and dBpoweramp give the unpacked sound's (1,411 kbps). `arke-platform` is unchanged.
 4. `THIRD_PARTY_LICENSES.md` doesn't have `lofty`, `lofty_attr` and `ogg_pager` yet: run
    `cargo xtask licenses` (needs `cargo-about`) before giving a build to anyone.
+
+### 2027-01-02 — merged upstream 0.15.2 (`main` @ `df732548`) into `custom`
+
+1. **Updater kept out.** The updater files upstream changed stay deleted, and their hooks in `lib.rs`
+   and `whats_new_page.rs` were left out. Also not called: upstream's `take_name_back`
+   (`platform/windows/exe_follow.rs`, upstream #3043), which renames an Arke left running as
+   `arke.exe.kept` by a failed Setup back to `arke.exe` in the background. The next Setup does that.
+2. **Carried over:** upstream moved `explorer/markdown_view.rs` to `explorer/preview/`, so our
+   `links::open_url` went there. The bitrate fix (`audio_bitrate::corrected`) is in upstream's new
+   cache in `preview/load.rs`.
+3. **`t!` is the app's own macro now** (`texts.rs`), in scope everywhere: no `use rust_i18n::t;` in
+   `crates/app`, a source check refuses it.
+4. `tests/source_checks.rs` lists our `windows_integration.rs ALLOWED`, missing since that file was added.
+5. **Tests:** the only failures left when run alone are the ones named under 0.15.1 (two
+   `arke-core` archive tests, the `arke-indexd` one, the network shortcut). The Recycle Bin tests were not run.
